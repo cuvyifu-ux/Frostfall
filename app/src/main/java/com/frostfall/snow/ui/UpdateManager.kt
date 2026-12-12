@@ -303,6 +303,13 @@ data class ChangelogEntry(
 object Changelog {
     val entries = listOf(
         ChangelogEntry(
+            "2.5.1",
+            "2026-11-22",
+            listOf(
+                "修复更新页底色透明：关于页卡片透出来，文字叠在一起",
+            ),
+        ),
+        ChangelogEntry(
             "2.5.0",
             "2026-11-22",
             listOf(

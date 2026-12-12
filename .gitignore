@@ -20,3 +20,6 @@
 /research/
 /art/
 /splash-source/
+
+# 反编译临时产物
+/.tmp_*

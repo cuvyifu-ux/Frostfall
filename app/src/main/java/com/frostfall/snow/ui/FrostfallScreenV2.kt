@@ -1830,6 +1830,7 @@ private fun AppShell(
                 scaffoldPadding = padding,
                 scrollBehavior = scrollBehavior,
                 autoCheck = updateAutoCheck,
+                systemBg = systemBg,
             )
         }
 

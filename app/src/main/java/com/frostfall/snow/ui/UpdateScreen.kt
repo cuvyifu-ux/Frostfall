@@ -26,6 +26,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
@@ -52,6 +53,7 @@ fun UpdateScreen(
     scaffoldPadding: PaddingValues,
     scrollBehavior: ScrollBehavior,
     autoCheck: Boolean,
+    systemBg: Color,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -115,6 +117,8 @@ fun UpdateScreen(
     LazyColumn(
         modifier = modifier
             .fillMaxSize()
+            // 二级页必须自己铺底色，否则会透出下面的关于页，看着像卡片叠在一起。
+            .background(systemBg)
             .nestedScroll(scrollBehavior.nestedScrollConnection),
         contentPadding = PaddingValues(
             start = 16.dp,
