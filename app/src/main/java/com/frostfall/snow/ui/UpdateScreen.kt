@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -159,7 +160,7 @@ fun UpdateScreen(
                 Text("更新源", fontSize = 15.sp, fontWeight = FontWeight.Medium)
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    "填自己仓库里的 update.json，或 GitHub 的 releases/latest 地址。首次填好后会记住。",
+                    "填 GitHub Release 里 APK 的直链，文件名带上版本号；也可以填仓库的 releases/latest 地址。填完立即保存。",
                     fontSize = 11.sp,
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 )
@@ -167,11 +168,15 @@ fun UpdateScreen(
                 BasicTextField(
                     value = url,
                     onValueChange = {
-                        url = it
+                        val next = it.take(512)
+                        url = next
                         error = ""
+                        // 边输边存，退出页面再回来不会丢。
+                        AppPrefs.setUpdateUrl(context, next)
                     },
                     modifier = Modifier
                         .fillMaxWidth()
+                        .heightIn(min = 44.dp)
                         .clip(RoundedCornerShape(14.dp))
                         .background(MiuixTheme.colorScheme.primary.copy(alpha = 0.09f))
                         .padding(horizontal = 14.dp, vertical = 12.dp),
@@ -179,6 +184,7 @@ fun UpdateScreen(
                         fontSize = 12.sp,
                         color = MiuixTheme.colorScheme.onSurface,
                     ),
+                    maxLines = 3,
                     cursorBrush = SolidColor(MiuixTheme.colorScheme.primary),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                 )
@@ -250,14 +256,30 @@ fun UpdateScreen(
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Medium,
                     )
-                    if (state.info.publishedAt.isNotBlank()) {
-                        Spacer(Modifier.height(2.dp))
-                        Text(
-                            state.info.publishedAt,
-                            fontSize = 11.sp,
-                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                        )
-                    }
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        buildString {
+                            append("v")
+                            append(state.info.versionName)
+                            if (state.info.sizeBytes > 0) {
+                                append(" · ")
+                                append(formatSize(state.info.sizeBytes))
+                            }
+                            if (state.info.publishedAt.isNotBlank()) {
+                                append(" · ")
+                                append(state.info.publishedAt)
+                            }
+                        },
+                        fontSize = 11.sp,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        state.info.apkUrl,
+                        fontSize = 10.sp,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        maxLines = 2,
+                    )
                     if (state.info.notes.isNotBlank()) {
                         Spacer(Modifier.height(8.dp))
                         Text(
@@ -392,4 +414,11 @@ private fun ProgressBar(progress: Float) {
                 .background(MiuixTheme.colorScheme.primary),
         )
     }
+}
+
+private fun formatSize(bytes: Long): String {
+    if (bytes <= 0) return ""
+    val mb = bytes / 1024.0 / 1024.0
+    return if (mb >= 1) String.format(java.util.Locale.US, "%.1f MB", mb)
+    else String.format(java.util.Locale.US, "%.0f KB", bytes / 1024.0)
 }

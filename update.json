@@ -1,8 +1,9 @@
 {
-  "versionCode": 123,
-  "versionName": "2.5.2",
-  "apkUrl": "https://github.com/cuvyifu-ux/Frostfall/releases/download/v2.5.2/Frostfall-2.5.2-debug.apk",
-  "sha256": "e6ed749e5d18cb3b44a7522059a4f9f26abd950ab0b91bf9884cbc22510d9d53",
-  "notes": "默认更新源指向开源仓库，装好即可直接检查更新。",
+  "versionCode": 124,
+  "versionName": "2.5.3",
+  "apkUrl": "https://github.com/cuvyifu-ux/Frostfall/releases/download/v2.5.3/Frostfall-2.5.3-debug.apk",
+  "sha256": "1715e2ed9fbb601b99541e908a56aeb1b08c1becb54dc59f74339ec97a8e13cf",
+  "size": 14126883,
+  "notes": "更新源改为 GitHub Release 链接，支持 APK 直链；显示安装包大小。",
   "publishedAt": "2026-11-22"
 }

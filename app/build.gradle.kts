@@ -14,8 +14,8 @@ android {
         applicationId = "com.frostfall.snow"
         minSdk = 26
         targetSdk = 36
-        versionCode = 123
-        versionName = "2.5.2"
+        versionCode = 124
+        versionName = "2.5.3"
         resourceConfigurations += listOf("zh", "en")
 
         // 编译时间与更新源：时间按发布日固定，不随每次构建变动。
@@ -24,7 +24,7 @@ android {
             "String",
             "UPDATE_URL",
             "\"" + ((project.findProperty("updateUrl") as String?)
-                ?: "https://raw.githubusercontent.com/cuvyifu-ux/Frostfall/main/update.json") + "\"",
+                ?: "https://github.com/cuvyifu-ux/Frostfall/releases/latest") + "\"",
         )
     }
 

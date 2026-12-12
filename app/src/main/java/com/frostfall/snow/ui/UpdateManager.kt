@@ -31,25 +31,30 @@ data class UpdateInfo(
     val publishedAt: String,
     /** 可选：安装包 SHA-256，填了就校验，防止下载被替换。 */
     val sha256: String = "",
+    /** 安装包字节数，直链用 HEAD 取，Release 用 assets[].size。 */
+    val sizeBytes: Long = 0L,
 )
 
 /**
  * 更新源解析与下载/安装。
  *
- * 支持两种更新源，填哪个都行：
- * 1. 自己仓库里的 update.json：
- *    {"versionCode":121,"versionName":"2.5.0","apkUrl":"https://.../Frostfall-2.5.0.apk",
- *     "notes":"...","publishedAt":"2026-11-22"}
- * 2. GitHub 的 releases/latest 接口（或同结构的镜像）：
+ * 三种填法都认：
+ * 1. GitHub Release 里 APK 的直链，文件名带版本号：
+ *    https://github.com/<owner>/<repo>/releases/download/v2.5.3/Frostfall-2.5.3-debug.apk
+ * 2. 仓库的 releases/latest 页面或 API：
+ *    https://github.com/<owner>/<repo>/releases/latest
  *    https://api.github.com/repos/<owner>/<repo>/releases/latest
+ * 3. 自己维护的 update.json。
+ *
+ * 版本号一律和 BuildConfig.VERSION_NAME 逐段比较，只认更大的那个。
  */
 object UpdateManager {
 
     const val AUTHOR = "羽澜"
     const val LICENSE = "GPL-3.0"
 
-    /** 首次使用时给用户看的格式示例，不作为真实地址。 */
-    const val URL_HINT = "https://raw.githubusercontent.com/<owner>/Frostfall/main/update.json"
+    /** 输入框的格式示例，不作为真实地址。 */
+    const val URL_HINT = "https://github.com/<owner>/Frostfall/releases/download/v2.5.3/Frostfall-2.5.3-debug.apk"
 
     suspend fun check(context: Context, rawUrl: String): UpdateResult = withContext(Dispatchers.IO) {
         if (BuildConfig.PREVIEW) {
@@ -61,10 +66,70 @@ object UpdateManager {
             return@withContext UpdateResult.Failed("更新源需要是 http(s) 链接")
         }
         runCatching {
-            val body = request(url)
-            parse(body)
+            when {
+                // 直接指向 APK：从文件名 / 路径里的版本号判断新旧，HEAD 取文件大小。
+                isDirectApk(url) -> checkDirect(url)
+                // 仓库的 releases/latest 页面：换成 API 地址再拉 JSON。
+                url.contains("github.com") && url.contains("/releases/latest") ->
+                    parse(request(toApiLatest(url)))
+                else -> parse(request(url))
+            }
         }.getOrElse { t ->
             UpdateResult.Failed(t.message?.takeIf { it.isNotBlank() } ?: "无法连接更新源")
+        }
+    }
+
+    private fun isDirectApk(url: String): Boolean =
+        url.substringBefore('?').substringBefore('#').endsWith(".apk", ignoreCase = true)
+
+    /** github.com/o/r/releases/latest → api.github.com/repos/o/r/releases/latest */
+    private fun toApiLatest(url: String): String {
+        val match = Regex("""github\.com/([^/]+)/([^/]+)/releases""").find(url) ?: return url
+        val owner = match.groupValues[1]
+        val repo = match.groupValues[2]
+        return "https://api.github.com/repos/$owner/$repo/releases/latest"
+    }
+
+    /** 从 /download/v2.5.3/... 或文件名 Frostfall-2.5.3-debug.apk 里取版本号。 */
+    private fun versionFromUrl(raw: String): String {
+        Regex("""/download/(?:v)?(\d+(?:\.\d+)+)""").find(raw)?.let { return it.groupValues[1] }
+        val name = raw.substringBefore('?').substringAfterLast('/')
+        Regex("""(\d+\.\d+(?:\.\d+)*)""").find(name)?.let { return it.value }
+        return ""
+    }
+
+    /** 直链：只取响应头，不下载正文。 */
+    private fun checkDirect(url: String): UpdateResult {
+        val version = versionFromUrl(url)
+        if (version.isBlank()) {
+            throw IllegalStateException("链接里找不到版本号，文件名请带上版本号")
+        }
+        val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+            connectTimeout = 12_000
+            readTimeout = 15_000
+            instanceFollowRedirects = true
+            requestMethod = "HEAD"
+            setRequestProperty("User-Agent", "Frostfall/${BuildConfig.VERSION_NAME}")
+        }
+        try {
+            val code = conn.responseCode
+            if (code !in 200..299) throw IllegalStateException("下载链接不可用：HTTP $code")
+            val size = conn.contentLengthLong.coerceAtLeast(0L)
+            if (compareVersion(version, BuildConfig.VERSION_NAME) <= 0) {
+                return UpdateResult.Latest(version)
+            }
+            return UpdateResult.Available(
+                UpdateInfo(
+                    versionName = version,
+                    versionCode = null,
+                    notes = "",
+                    apkUrl = url,
+                    publishedAt = "",
+                    sizeBytes = size,
+                ),
+            )
+        } finally {
+            conn.disconnect()
         }
     }
 
@@ -124,6 +189,7 @@ object UpdateManager {
                         json.optString("date"),
                     ),
                     sha256 = json.optString("sha256"),
+                    sizeBytes = json.optLong("size", 0L),
                 ),
             )
         }
@@ -134,6 +200,7 @@ object UpdateManager {
             val name = tag.removePrefix("v").removePrefix("V")
             val assets = json.optJSONArray("assets")
             var apk = ""
+            var size = 0L
             if (assets != null) {
                 for (i in 0 until assets.length()) {
                     val item = assets.optJSONObject(i) ?: continue
@@ -142,6 +209,7 @@ object UpdateManager {
                         !assetName.contains("preview", ignoreCase = true)
                     ) {
                         apk = item.optString("browser_download_url")
+                        size = item.optLong("size", 0L)
                         break
                     }
                 }
@@ -150,6 +218,7 @@ object UpdateManager {
                         val item = assets.optJSONObject(i) ?: continue
                         if (item.optString("name").endsWith(".apk", ignoreCase = true)) {
                             apk = item.optString("browser_download_url")
+                            size = item.optLong("size", 0L)
                             break
                         }
                     }
@@ -164,6 +233,7 @@ object UpdateManager {
                     notes = json.optString("body"),
                     apkUrl = apk,
                     publishedAt = json.optString("published_at").take(10),
+                    sizeBytes = size,
                 ),
             )
         }
@@ -302,6 +372,15 @@ data class ChangelogEntry(
 /** 内置更新日志：随版本手动维护，离线也能看。 */
 object Changelog {
     val entries = listOf(
+        ChangelogEntry(
+            "2.5.3",
+            "2026-11-22",
+            listOf(
+                "更新源改为 GitHub Release 链接，默认指向仓库的 releases/latest",
+                "也支持直接填 APK 直链，按文件名里的版本号判断新旧",
+                "检查时读取安装包大小，更新源可随时修改、即时保存",
+            ),
+        ),
         ChangelogEntry(
             "2.5.2",
             "2026-11-22",
