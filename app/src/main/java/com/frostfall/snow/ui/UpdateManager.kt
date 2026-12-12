@@ -69,9 +69,11 @@ object UpdateManager {
             when {
                 // 直接指向 APK：从文件名 / 路径里的版本号判断新旧，HEAD 取文件大小。
                 isDirectApk(url) -> checkDirect(url)
-                // 仓库的 releases/latest 页面：换成 API 地址再拉 JSON。
-                url.contains("github.com") && url.contains("/releases/latest") ->
-                    parse(request(toApiLatest(url)))
+                // 仓库地址：走 releases.atom 拿最新标签，再拼 Release 直链。
+                // 不走 api.github.com，匿名额度用完也不会 403。
+                url.contains("github.com") &&
+                    (url.contains("/releases/latest") || url.contains("/releases.atom")) ->
+                    checkGithubReleases(url)
                 else -> parse(request(url))
             }
         }.getOrElse { t ->
@@ -82,14 +84,6 @@ object UpdateManager {
     private fun isDirectApk(url: String): Boolean =
         url.substringBefore('?').substringBefore('#').endsWith(".apk", ignoreCase = true)
 
-    /** github.com/o/r/releases/latest → api.github.com/repos/o/r/releases/latest */
-    private fun toApiLatest(url: String): String {
-        val match = Regex("""github\.com/([^/]+)/([^/]+)/releases""").find(url) ?: return url
-        val owner = match.groupValues[1]
-        val repo = match.groupValues[2]
-        return "https://api.github.com/repos/$owner/$repo/releases/latest"
-    }
-
     /** 从 /download/v2.5.3/... 或文件名 Frostfall-2.5.3-debug.apk 里取版本号。 */
     private fun versionFromUrl(raw: String): String {
         Regex("""/download/(?:v)?(\d+(?:\.\d+)+)""").find(raw)?.let { return it.groupValues[1] }
@@ -98,12 +92,53 @@ object UpdateManager {
         return ""
     }
 
-    /** 直链：只取响应头，不下载正文。 */
-    private fun checkDirect(url: String): UpdateResult {
-        val version = versionFromUrl(url)
-        if (version.isBlank()) {
-            throw IllegalStateException("链接里找不到版本号，文件名请带上版本号")
+    private fun checkGithubReleases(url: String): UpdateResult {
+        val match = Regex("""github\.com/([^/]+)/([^/]+)/releases""").find(url)
+            ?: throw IllegalStateException("链接格式不对，需要 github.com/<owner>/<repo>")
+        val owner = match.groupValues[1]
+        val repo = match.groupValues[2]
+
+        // 公开的 atom feed，不带 API 额度限制。
+        val atom = request("https://github.com/$owner/$repo/releases.atom")
+        val tag = Regex("""/releases/tag/([^"<\s]+)""").find(atom)?.groupValues?.get(1)
+            ?: throw IllegalStateException("仓库里还没有发布版本")
+        val version = tag.removePrefix("v").removePrefix("V")
+        if (compareVersion(version, BuildConfig.VERSION_NAME) <= 0) {
+            return UpdateResult.Latest(version)
         }
+
+        // 发版命名固定：Frostfall-<版本>-debug.apk，前缀不变只换版本号。
+        val expected = "https://github.com/$owner/$repo/releases/download/$tag/Frostfall-$version-debug.apk"
+        var apkUrl = expected
+        var size = headSize(expected)
+        if (size < 0) {
+            // 命名对不上时，退回抓 Release 展开页里的第一个 APK 链接。
+            val asset = assetsApkUrl(owner, repo, tag)
+                ?: throw IllegalStateException("这个 Release 里没有 APK 附件")
+            apkUrl = asset
+            size = headSize(asset).coerceAtLeast(0L)
+        }
+        return UpdateResult.Available(
+            UpdateInfo(
+                versionName = version,
+                versionCode = null,
+                notes = "",
+                apkUrl = apkUrl,
+                publishedAt = "",
+                sizeBytes = size,
+            ),
+        )
+    }
+
+    /** 只取响应头里的长度；不可达返回 -1。 */
+    private fun headSize(url: String): Long {
+        val direct = runCatching { sizeByHead(url) }.getOrDefault(-1L)
+        if (direct > 0) return direct
+        // Release 资产会被 302 到对象存储，个别实现跟随 HEAD 后拿不到长度，退一步只取 1 字节。
+        return runCatching { sizeByRange(url) }.getOrDefault(-1L)
+    }
+
+    private fun sizeByHead(url: String): Long {
         val conn = (URL(url).openConnection() as HttpURLConnection).apply {
             connectTimeout = 12_000
             readTimeout = 15_000
@@ -111,26 +146,62 @@ object UpdateManager {
             requestMethod = "HEAD"
             setRequestProperty("User-Agent", "Frostfall/${BuildConfig.VERSION_NAME}")
         }
-        try {
-            val code = conn.responseCode
-            if (code !in 200..299) throw IllegalStateException("下载链接不可用：HTTP $code")
-            val size = conn.contentLengthLong.coerceAtLeast(0L)
-            if (compareVersion(version, BuildConfig.VERSION_NAME) <= 0) {
-                return UpdateResult.Latest(version)
-            }
-            return UpdateResult.Available(
-                UpdateInfo(
-                    versionName = version,
-                    versionCode = null,
-                    notes = "",
-                    apkUrl = url,
-                    publishedAt = "",
-                    sizeBytes = size,
-                ),
-            )
+        return try {
+            if (conn.responseCode in 200..299) conn.contentLengthLong else -1L
         } finally {
             conn.disconnect()
         }
+    }
+
+    private fun sizeByRange(url: String): Long {
+        val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+            connectTimeout = 12_000
+            readTimeout = 15_000
+            instanceFollowRedirects = true
+            requestMethod = "GET"
+            setRequestProperty("User-Agent", "Frostfall/${BuildConfig.VERSION_NAME}")
+            setRequestProperty("Range", "bytes=0-0")
+        }
+        return try {
+            if (conn.responseCode !in 200..299) return -1L
+            val range = conn.getHeaderField("Content-Range")
+            val total = range?.substringAfterLast('/')?.toLongOrNull()
+            total ?: conn.contentLengthLong
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    private fun assetsApkUrl(owner: String, repo: String, tag: String): String? {
+        val html = runCatching {
+            request("https://github.com/$owner/$repo/releases/expanded_assets/$tag")
+        }.getOrNull() ?: return null
+        val path = Regex("""href="(/[^"]*?/releases/download/[^"]+?\.apk)""")
+            .find(html)?.groupValues?.get(1) ?: return null
+        return "https://github.com" + path.replace("&amp;", "&")
+    }
+
+    /** 直链：只取响应头，不下载正文。 */
+    private fun checkDirect(url: String): UpdateResult {
+        val version = versionFromUrl(url)
+        if (version.isBlank()) {
+            throw IllegalStateException("链接里找不到版本号，文件名请带上版本号")
+        }
+        val size = headSize(url)
+        if (size < 0) throw IllegalStateException("下载链接不可用，检查地址是否正确")
+        if (compareVersion(version, BuildConfig.VERSION_NAME) <= 0) {
+            return UpdateResult.Latest(version)
+        }
+        return UpdateResult.Available(
+            UpdateInfo(
+                versionName = version,
+                versionCode = null,
+                notes = "",
+                apkUrl = url,
+                publishedAt = "",
+                sizeBytes = size,
+            ),
+        )
     }
 
     private fun request(url: String): String {
@@ -140,8 +211,7 @@ object UpdateManager {
             instanceFollowRedirects = true
             requestMethod = "GET"
             setRequestProperty("User-Agent", "Frostfall/${BuildConfig.VERSION_NAME}")
-            // GitHub API 不带 Accept 也认，但带上能少走一次协商。
-            setRequestProperty("Accept", "application/vnd.github+json, application/json")
+            setRequestProperty("Accept", "*/*")
         }
         try {
             val code = conn.responseCode
@@ -372,6 +442,14 @@ data class ChangelogEntry(
 /** 内置更新日志：随版本手动维护，离线也能看。 */
 object Changelog {
     val entries = listOf(
+        ChangelogEntry(
+            "2.5.4",
+            "2026-11-22",
+            listOf(
+                "检查更新改走 releases.atom，不再消耗 GitHub API 额度",
+                "按固定命名 Frostfall-<版本>-debug.apk 直接拼下载直链",
+            ),
+        ),
         ChangelogEntry(
             "2.5.3",
             "2026-11-22",
