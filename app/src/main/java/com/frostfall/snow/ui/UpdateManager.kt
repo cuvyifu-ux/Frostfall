@@ -303,6 +303,13 @@ data class ChangelogEntry(
 object Changelog {
     val entries = listOf(
         ChangelogEntry(
+            "2.5.2",
+            "2026-11-22",
+            listOf(
+                "默认更新源指向开源仓库，装好即可直接检查更新",
+            ),
+        ),
+        ChangelogEntry(
             "2.5.1",
             "2026-11-22",
             listOf(
