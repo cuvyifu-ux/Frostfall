@@ -1524,6 +1524,7 @@ private fun AppShell(
                     2 -> "底栏"
                     else -> "扩展功能"
                 }
+                subPage == 4 -> "开源"
                 subPage == 3 -> "更新"
                 subPage == 1 -> "主题"
                 pagerState.currentPage == 0 -> "霜落"
@@ -1730,6 +1731,7 @@ private fun AppShell(
                         updateAutoCheck = auto
                         subPage = 3
                     },
+                    onOpenSource = { subPage = 4 },
                 )
             }
         }
@@ -1830,6 +1832,28 @@ private fun AppShell(
                 scaffoldPadding = padding,
                 scrollBehavior = scrollBehavior,
                 autoCheck = updateAutoCheck,
+                systemBg = systemBg,
+            )
+        }
+
+        /*
+         * 开源：仓库与协议说明，与更新页同一套进出场。
+         */
+        AnimatedVisibility(
+            visible = subPage == 4,
+            enter = slideInHorizontally(tween(durationMillis = 300, easing = FastOutSlowInEasing)) { it } +
+                fadeIn(tween(durationMillis = 180)),
+            exit = if (skipExit) {
+                ExitTransition.None
+            } else {
+                slideOutHorizontally(tween(durationMillis = 260, easing = FastOutSlowInEasing)) { it } +
+                    fadeOut(tween(durationMillis = 160))
+            },
+        ) {
+            OpenSourceScreen(
+                modifier = backPageLayer,
+                scaffoldPadding = padding,
+                scrollBehavior = scrollBehavior,
                 systemBg = systemBg,
             )
         }
@@ -3924,6 +3948,7 @@ private fun AboutPage(
     onShowOnboarding: () -> Unit,
     onVersionTripleTap: () -> Unit = {},
     onOpenUpdate: (autoCheck: Boolean) -> Unit = {},
+    onOpenSource: () -> Unit = {},
 ) {
     // 连点版本号 3 下（1.2 秒内）打开扩展功能入口。
     var versionTaps by remember { mutableIntStateOf(0) }
@@ -4004,6 +4029,22 @@ private fun AboutPage(
                     "锁屏与桌面雪花层 · LSPosed 模块 · ${UpdateManager.LICENSE}",
                     fontSize = 12.sp,
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                )
+            }
+        }
+        item {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                insideMargin = PaddingValues(0.dp),
+                cornerRadius = 20.dp,
+            ) {
+                BasicComponent(
+                    title = "开源页",
+                    summary = "项目主页、问题反馈、协议与更新日志",
+                    onClick = onOpenSource,
+                    endActions = {
+                        Text("›", fontSize = 18.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+                    },
                 )
             }
         }

@@ -1,9 +1,9 @@
 {
-  "versionCode": 125,
-  "versionName": "2.5.4",
-  "apkUrl": "https://github.com/cuvyifu-ux/Frostfall/releases/download/v2.5.4/Frostfall-2.5.4-debug.apk",
-  "sha256": "94a6c5cf1da7f7468937c931a42f668b7d039b0061f2a7a7fa7c696825a49bca",
-  "size": 14706329,
-  "notes": "检查更新改走 releases.atom，不再消耗 API 额度；按固定命名拼直链。",
+  "versionCode": 126,
+  "versionName": "2.5.5",
+  "apkUrl": "https://github.com/cuvyifu-ux/Frostfall/releases/download/v2.5.5/Frostfall-2.5.5-debug.apk",
+  "sha256": "b8c1c63f53ef498c0ffeb0d5fb3e7faae9d916fccef479099182d2d7f974f512",
+  "size": 14143267,
+  "notes": "新增开源页；更新来源内置为 GitHub 发布页，不再可编辑。",
   "publishedAt": "2026-11-22"
 }

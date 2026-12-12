@@ -54,6 +54,14 @@ object UpdateManager {
     const val LICENSE = "GPL-3.0"
 
     /** 输入框的格式示例，不作为真实地址。 */
+    const val REPO_PATH = "cuvyifu-ux / Frostfall"
+    const val REPO_URL = "https://github.com/cuvyifu-ux/Frostfall"
+
+    /** 内置更新源：仓库的最新发布页，界面上不展示、不可改。 */
+    const val MANIFEST_URL = "https://github.com/cuvyifu-ux/Frostfall/releases/latest"
+    const val ISSUES_URL = "$REPO_URL/issues"
+    const val LICENSE_URL = "$REPO_URL/blob/main/LICENSE"
+
     const val URL_HINT = "https://github.com/<owner>/Frostfall/releases/download/v2.5.3/Frostfall-2.5.3-debug.apk"
 
     suspend fun check(context: Context, rawUrl: String): UpdateResult = withContext(Dispatchers.IO) {
@@ -442,6 +450,14 @@ data class ChangelogEntry(
 /** 内置更新日志：随版本手动维护，离线也能看。 */
 object Changelog {
     val entries = listOf(
+        ChangelogEntry(
+            "2.5.5",
+            "2026-11-22",
+            listOf(
+                "关于页新增「开源页」：项目主页、问题反馈、协议与完整更新日志",
+                "检查更新与开源页分开，各自独立",
+            ),
+        ),
         ChangelogEntry(
             "2.5.4",
             "2026-11-22",

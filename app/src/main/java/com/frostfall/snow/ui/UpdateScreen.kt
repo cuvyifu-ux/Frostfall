@@ -59,9 +59,6 @@ fun UpdateScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    var url by remember {
-        mutableStateOf(AppPrefs.updateUrl(context).ifBlank { BuildConfig.UPDATE_URL })
-    }
     var result by remember { mutableStateOf<UpdateResult?>(null) }
     var checking by remember { mutableStateOf(false) }
     var downloading by remember { mutableStateOf(false) }
@@ -71,14 +68,12 @@ fun UpdateScreen(
 
     val startCheck: () -> Unit = check@{
         if (checking || downloading) return@check
-        val target = url.trim()
-        url = target
-        AppPrefs.setUpdateUrl(context, target)
         scope.launch {
             checking = true
             error = ""
             result = null
-            val r = UpdateManager.check(context, target)
+            // 地址写死在包里，界面上不暴露也不允许改。
+            val r = UpdateManager.check(context, UpdateManager.MANIFEST_URL)
             result = r
             if (r is UpdateResult.Failed) error = r.message
             checking = false
@@ -150,52 +145,26 @@ fun UpdateScreen(
             }
         }
 
-        // ---- 更新源 ----
+        // ---- 更新来源（固定，不可编辑）----
         item {
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 insideMargin = PaddingValues(16.dp),
                 cornerRadius = 20.dp,
             ) {
-                Text("更新源", fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                Text("更新来源", fontSize = 15.sp, fontWeight = FontWeight.Medium)
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    "填 GitHub Release 里 APK 的直链，文件名带上版本号；也可以填仓库的 releases/latest 地址。填完立即保存。",
+                    "GitHub · ${UpdateManager.REPO_PATH}",
+                    fontSize = 12.sp,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                )
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "读取仓库最新的 Release，按版本号判断新旧；只有比本机新的版本才会提示。",
                     fontSize = 11.sp,
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 )
-                Spacer(Modifier.height(10.dp))
-                BasicTextField(
-                    value = url,
-                    onValueChange = {
-                        val next = it.take(512)
-                        url = next
-                        error = ""
-                        // 边输边存，退出页面再回来不会丢。
-                        AppPrefs.setUpdateUrl(context, next)
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 44.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(MiuixTheme.colorScheme.primary.copy(alpha = 0.09f))
-                        .padding(horizontal = 14.dp, vertical = 12.dp),
-                    textStyle = TextStyle(
-                        fontSize = 12.sp,
-                        color = MiuixTheme.colorScheme.onSurface,
-                    ),
-                    maxLines = 3,
-                    cursorBrush = SolidColor(MiuixTheme.colorScheme.primary),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-                )
-                if (url.isBlank()) {
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        "示例：${UpdateManager.URL_HINT}",
-                        fontSize = 10.sp,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    )
-                }
                 Spacer(Modifier.height(12.dp))
                 Button(
                     onClick = startCheck,
@@ -329,54 +298,7 @@ fun UpdateScreen(
         }
 
         // ---- 更新日志 ----
-        item {
-            Text(
-                "更新日志",
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Medium,
-                modifier = Modifier.padding(start = 4.dp, top = 4.dp),
-            )
-        }
-        Changelog.entries.forEach { entry ->
-            item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    insideMargin = PaddingValues(16.dp),
-                    cornerRadius = 20.dp,
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            "v${entry.version}",
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Medium,
-                            modifier = Modifier.weight(1f),
-                        )
-                        Text(
-                            entry.date,
-                            fontSize = 11.sp,
-                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                        )
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    entry.items.forEach { line ->
-                        Row {
-                            Text(
-                                "·",
-                                fontSize = 12.sp,
-                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                            )
-                            Text(
-                                line,
-                                fontSize = 12.sp,
-                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                                modifier = Modifier.padding(start = 6.dp),
-                            )
-                        }
-                        Spacer(Modifier.height(4.dp))
-                    }
-                }
-            }
-        }
+        changelogItems()
     }
 }
 
@@ -421,4 +343,63 @@ private fun formatSize(bytes: Long): String {
     val mb = bytes / 1024.0 / 1024.0
     return if (mb >= 1) String.format(java.util.Locale.US, "%.1f MB", mb)
     else String.format(java.util.Locale.US, "%.0f KB", bytes / 1024.0)
+}
+
+/** 更新日志列表，更新页和开源页共用。 */
+fun androidx.compose.foundation.lazy.LazyListScope.changelogItems(
+    title: String? = "更新日志",
+) {
+    if (title != null) {
+        item {
+            Text(
+                title,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier.padding(start = 4.dp, top = 4.dp),
+            )
+        }
+    }
+    Changelog.entries.forEach { entry ->
+        item { ChangelogCard(entry) }
+    }
+}
+
+@Composable
+fun ChangelogCard(entry: ChangelogEntry) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        insideMargin = PaddingValues(16.dp),
+        cornerRadius = 20.dp,
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                "v${entry.version}",
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                entry.date,
+                fontSize = 11.sp,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            )
+        }
+        Spacer(Modifier.height(8.dp))
+        entry.items.forEach { line ->
+            Row {
+                Text(
+                    "·",
+                    fontSize = 12.sp,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                )
+                Text(
+                    line,
+                    fontSize = 12.sp,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    modifier = Modifier.padding(start = 6.dp),
+                )
+            }
+            Spacer(Modifier.height(4.dp))
+        }
+    }
 }
