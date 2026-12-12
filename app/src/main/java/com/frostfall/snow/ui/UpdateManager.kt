@@ -29,6 +29,8 @@ data class UpdateInfo(
     val notes: String,
     val apkUrl: String,
     val publishedAt: String,
+    /** 可选：安装包 SHA-256，填了就校验，防止下载被替换。 */
+    val sha256: String = "",
 )
 
 /**
@@ -121,6 +123,7 @@ object UpdateManager {
                         json.optString("published_at"),
                         json.optString("date"),
                     ),
+                    sha256 = json.optString("sha256"),
                 ),
             )
         }
@@ -199,6 +202,7 @@ object UpdateManager {
     suspend fun download(
         context: Context,
         apkUrl: String,
+        sha256: String = "",
         onProgress: (Float) -> Unit,
     ): File = withContext(Dispatchers.IO) {
         val dir = File(context.cacheDir, "updates").apply { mkdirs() }
@@ -237,11 +241,31 @@ object UpdateManager {
                 target.delete()
                 throw IllegalStateException("下载到的文件不完整")
             }
+            if (sha256.isNotBlank()) {
+                val actual = sha256Of(target)
+                if (!actual.equals(sha256.trim(), ignoreCase = true)) {
+                    target.delete()
+                    throw IllegalStateException("安装包校验失败，已删除下载文件")
+                }
+            }
             onProgress(1f)
             target
         } finally {
             conn.disconnect()
         }
+    }
+
+    private fun sha256Of(file: File): String {
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { input ->
+            val buffer = ByteArray(64 * 1024)
+            while (true) {
+                val n = input.read(buffer)
+                if (n < 0) break
+                digest.update(buffer, 0, n)
+            }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
     }
 
     fun canInstall(context: Context): Boolean =

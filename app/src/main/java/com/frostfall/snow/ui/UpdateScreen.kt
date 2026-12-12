@@ -89,7 +89,7 @@ fun UpdateScreen(
                 progress = 0f
                 error = ""
                 runCatching {
-                    UpdateManager.download(context, info.apkUrl) { progress = it }
+                    UpdateManager.download(context, info.apkUrl, info.sha256) { progress = it }
                 }.onSuccess { file ->
                     pendingFile = file
                     downloading = false
@@ -351,33 +351,15 @@ fun UpdateScreen(
                 }
             }
         }
-
-        item {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                insideMargin = PaddingValues(0.dp),
-                cornerRadius = 20.dp,
-            ) {
-                BasicComponent(
-                    title = "项目主页",
-                    summary = "源码、协议与更新说明都在仓库里",
-                    endActions = {
-                        Text(
-                            "›",
-                            fontSize = 18.sp,
-                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                        )
-                    },
-                )
-            }
-        }
     }
 }
 
 @Composable
 private fun InfoRow(title: String, value: String) {
     Row(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(title, fontSize = 14.sp, modifier = Modifier.weight(1f))
