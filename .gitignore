@@ -1,0 +1,17 @@
+*.iml
+.gradle/
+/build/
+/app/build/
+/local.properties
+/.idea/
+.DS_Store
+/captures
+.externalNativeBuild
+.cxx
+
+# 签名与发布产物：不进仓库
+/keystore/
+/dist/
+*.jks
+*.keystore
+*.apk

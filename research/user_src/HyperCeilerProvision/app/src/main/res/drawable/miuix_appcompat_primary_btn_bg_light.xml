@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- fan.miuix:appcompat 里的主按钮底。本工程不引入 miuix，按同名补一份等效圆角底。 -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <solid android:color="@color/miuix_color_blue_light_primary_default" />
+    <corners android:radius="22dp" />
+</shape>

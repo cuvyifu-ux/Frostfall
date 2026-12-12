@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">霜落</string>
+    <string name="xposed_description">锁屏最上层、桌面图标之下的自定义图片飘雪层。支持数量、大小、速度、倾斜与陀螺仪、60/90/120 帧率。作者：羽澜。</string>
+</resources>

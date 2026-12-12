@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  ~ 仅补齐上游 provision 模块依赖的 miuix / appcompat 资源。
+  ~ 这些名字在 HyperCeiler 里由 fan.miuix:* 的 AAR 提供，本预览工程不引入该依赖，
+  ~ 故在此按 MIUI 视觉量级补一份同名定义。上游文件本身未被改动。
+  -->
+<resources>
+    <attr name="contentHeightMatchParent" format="boolean" />
+    <attr name="miuixPaddingBottomSystemWindowInsets" format="boolean" />
+    <attr name="textColorListSecondary" format="color" />
+    <attr name="preferenceItemPaddingStart" format="dimension" />
+    <attr name="preferenceItemPaddingEnd" format="dimension" />
+
+    <dimen name="miuix_appcompat_secondary_text_size">14sp</dimen>
+    <dimen name="miuix_theme_padding_horizontal_common">26dp</dimen>
+    <dimen name="miuix_theme_content_padding_horizontal_common">26dp</dimen>
+    <dimen name="miuix_theme_radius_common">16dp</dimen>
+
+    <color name="miuix_appcompat_black">#FF000000</color>
+    <color name="provision_item_bg_color">#FFFFFFFF</color>
+
+    <color name="miuix_default_color_surface_low_light">#FFF6F6F6</color>
+    <color name="miuix_color_black_solid_10">#1A000000</color>
+    <color name="miuix_color_blue_light_primary_default">#FF3482FF</color>
+    <color name="miuix_default_color_container_list_light">#FFFFFFFF</color>
+    <color name="miuix_default_color_on_surface_light">#FF000000</color>
+    <color name="miuix_default_color_on_surface_tertiary_light">#99000000</color>
+
+    <style name="TextAppearance.PreferenceList" parent="@android:style/TextAppearance.Material.Subhead">
+        <item name="android:textSize">16sp</item>
+        <item name="android:textColor">@color/miuix_default_color_on_surface_light</item>
+    </style>
+</resources>

@@ -1,0 +1,319 @@
+package com.frostfall.snow.ui
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import androidx.core.content.FileProvider
+import com.frostfall.snow.BuildConfig
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+
+/** 一次更新检查的结果。 */
+sealed interface UpdateResult {
+    data class Available(val info: UpdateInfo) : UpdateResult
+
+    data class Latest(val remoteVersion: String) : UpdateResult
+
+    data class Failed(val message: String) : UpdateResult
+}
+
+data class UpdateInfo(
+    val versionName: String,
+    val versionCode: Int?,
+    val notes: String,
+    val apkUrl: String,
+    val publishedAt: String,
+)
+
+/**
+ * 更新源解析与下载/安装。
+ *
+ * 支持两种更新源，填哪个都行：
+ * 1. 自己仓库里的 update.json：
+ *    {"versionCode":121,"versionName":"2.5.0","apkUrl":"https://.../Frostfall-2.5.0.apk",
+ *     "notes":"...","publishedAt":"2026-11-22"}
+ * 2. GitHub 的 releases/latest 接口（或同结构的镜像）：
+ *    https://api.github.com/repos/<owner>/<repo>/releases/latest
+ */
+object UpdateManager {
+
+    const val AUTHOR = "羽澜"
+    const val LICENSE = "GPL-3.0"
+
+    /** 首次使用时给用户看的格式示例，不作为真实地址。 */
+    const val URL_HINT = "https://raw.githubusercontent.com/<owner>/Frostfall/main/update.json"
+
+    suspend fun check(context: Context, rawUrl: String): UpdateResult = withContext(Dispatchers.IO) {
+        if (BuildConfig.PREVIEW) {
+            return@withContext UpdateResult.Failed("预览包不提供在线更新，请安装正式包")
+        }
+        val url = rawUrl.trim()
+        if (url.isEmpty()) return@withContext UpdateResult.Failed("还没有填写更新源")
+        if (!url.startsWith("https://") && !url.startsWith("http://")) {
+            return@withContext UpdateResult.Failed("更新源需要是 http(s) 链接")
+        }
+        runCatching {
+            val body = request(url)
+            parse(body)
+        }.getOrElse { t ->
+            UpdateResult.Failed(t.message?.takeIf { it.isNotBlank() } ?: "无法连接更新源")
+        }
+    }
+
+    private fun request(url: String): String {
+        val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+            connectTimeout = 12_000
+            readTimeout = 15_000
+            instanceFollowRedirects = true
+            requestMethod = "GET"
+            setRequestProperty("User-Agent", "Frostfall/${BuildConfig.VERSION_NAME}")
+            // GitHub API 不带 Accept 也认，但带上能少走一次协商。
+            setRequestProperty("Accept", "application/vnd.github+json, application/json")
+        }
+        try {
+            val code = conn.responseCode
+            if (code !in 200..299) {
+                throw IllegalStateException(
+                    when (code) {
+                        404 -> "更新源不存在（404），检查地址是否写错"
+                        403 -> "更新源拒绝访问（403），可能触发了频率限制"
+                        else -> "更新源返回 HTTP $code"
+                    },
+                )
+            }
+            return conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    private fun parse(body: String): UpdateResult {
+        val json = runCatching { JSONObject(body) }
+            .getOrElse { return UpdateResult.Failed("更新源返回的不是合法 JSON") }
+
+        // ---- 形态一：自定义 update.json ----
+        val customName = json.optString("versionName")
+        if (customName.isNotBlank() || json.has("versionCode")) {
+            val name = customName.ifBlank { "0.0.0" }
+            val code = if (json.has("versionCode")) json.optInt("versionCode") else null
+            val apk = firstNonBlank(json.optString("apkUrl"), json.optString("apk"), json.optString("url"))
+            if (apk.isBlank()) return UpdateResult.Failed("更新源没有给下载地址（apkUrl）")
+            val newer = if (code != null) {
+                code > BuildConfig.VERSION_CODE
+            } else {
+                compareVersion(name, BuildConfig.VERSION_NAME) > 0
+            }
+            if (!newer) return UpdateResult.Latest(name)
+            return UpdateResult.Available(
+                UpdateInfo(
+                    versionName = name,
+                    versionCode = code,
+                    notes = firstNonBlank(json.optString("notes"), json.optString("changelog"), json.optString("body")),
+                    apkUrl = apk,
+                    publishedAt = firstNonBlank(
+                        json.optString("publishedAt"),
+                        json.optString("published_at"),
+                        json.optString("date"),
+                    ),
+                ),
+            )
+        }
+
+        // ---- 形态二：GitHub Release ----
+        val tag = json.optString("tag_name")
+        if (tag.isNotBlank()) {
+            val name = tag.removePrefix("v").removePrefix("V")
+            val assets = json.optJSONArray("assets")
+            var apk = ""
+            if (assets != null) {
+                for (i in 0 until assets.length()) {
+                    val item = assets.optJSONObject(i) ?: continue
+                    val assetName = item.optString("name")
+                    if (assetName.endsWith(".apk", ignoreCase = true) &&
+                        !assetName.contains("preview", ignoreCase = true)
+                    ) {
+                        apk = item.optString("browser_download_url")
+                        break
+                    }
+                }
+                if (apk.isBlank()) {
+                    for (i in 0 until assets.length()) {
+                        val item = assets.optJSONObject(i) ?: continue
+                        if (item.optString("name").endsWith(".apk", ignoreCase = true)) {
+                            apk = item.optString("browser_download_url")
+                            break
+                        }
+                    }
+                }
+            }
+            if (apk.isBlank()) return UpdateResult.Failed("这个 Release 里没有 APK 附件")
+            if (compareVersion(name, BuildConfig.VERSION_NAME) <= 0) return UpdateResult.Latest(name)
+            return UpdateResult.Available(
+                UpdateInfo(
+                    versionName = name,
+                    versionCode = null,
+                    notes = json.optString("body"),
+                    apkUrl = apk,
+                    publishedAt = json.optString("published_at").take(10),
+                ),
+            )
+        }
+
+        return UpdateResult.Failed("认不出这个更新源格式")
+    }
+
+    private fun firstNonBlank(vararg values: String): String =
+        values.firstOrNull { it.isNotBlank() && it != "null" } ?: ""
+
+    /** 2026-11-22 → 2026 年 11 月 22 日；格式对不上就原样返回。 */
+    fun readableDate(raw: String): String {
+        val parts = raw.split('-')
+        if (parts.size != 3) return raw
+        val y = parts[0].toIntOrNull() ?: return raw
+        val m = parts[1].toIntOrNull() ?: return raw
+        val d = parts[2].toIntOrNull() ?: return raw
+        return "${y} 年 ${m} 月 ${d} 日"
+    }
+
+    /** 版本号逐段比较，忽略 -preview 这类后缀；a 新于 b 返回正数。 */
+    fun compareVersion(a: String, b: String): Int {
+        fun parts(raw: String) = raw.removePrefix("v").removePrefix("V")
+            .substringBefore("-").substringBefore("+")
+            .split('.').map { it.toIntOrNull() ?: 0 }
+        val pa = parts(a)
+        val pb = parts(b)
+        for (i in 0 until maxOf(pa.size, pb.size)) {
+            val x = pa.getOrElse(i) { 0 }
+            val y = pb.getOrElse(i) { 0 }
+            if (x != y) return x - y
+        }
+        return 0
+    }
+
+    suspend fun download(
+        context: Context,
+        apkUrl: String,
+        onProgress: (Float) -> Unit,
+    ): File = withContext(Dispatchers.IO) {
+        val dir = File(context.cacheDir, "updates").apply { mkdirs() }
+        // 只留最新一个，别把缓存撑大。
+        dir.listFiles()?.forEach { if (it.isFile && it.name.endsWith(".apk")) it.delete() }
+        val target = File(dir, "frostfall-update.apk")
+
+        val conn = (URL(apkUrl).openConnection() as HttpURLConnection).apply {
+            connectTimeout = 15_000
+            readTimeout = 30_000
+            instanceFollowRedirects = true
+            setRequestProperty("User-Agent", "Frostfall/${BuildConfig.VERSION_NAME}")
+        }
+        try {
+            val code = conn.responseCode
+            if (code !in 200..299) throw IllegalStateException("下载失败：HTTP $code")
+            val total = conn.contentLengthLong
+            conn.inputStream.use { input ->
+                target.outputStream().use { output ->
+                    val buffer = ByteArray(64 * 1024)
+                    var read = 0L
+                    var lastReport = 0L
+                    while (true) {
+                        val n = input.read(buffer)
+                        if (n < 0) break
+                        output.write(buffer, 0, n)
+                        read += n
+                        if (total > 0 && read - lastReport > 256 * 1024) {
+                            lastReport = read
+                            onProgress((read.toFloat() / total).coerceIn(0f, 1f))
+                        }
+                    }
+                }
+            }
+            if (target.length() < 64 * 1024) {
+                target.delete()
+                throw IllegalStateException("下载到的文件不完整")
+            }
+            onProgress(1f)
+            target
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    fun canInstall(context: Context): Boolean =
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.O || context.packageManager.canRequestPackageInstalls()
+
+    fun openInstallPermission(context: Context) {
+        runCatching {
+            context.startActivity(
+                Intent(
+                    Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                    Uri.parse("package:${context.packageName}"),
+                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+        }
+    }
+
+    /** 拉起系统安装器；模块本身不持有任何静默安装能力。 */
+    fun install(context: Context, file: File) {
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.update", file)
+        val intent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(uri, "application/vnd.android.package-archive")
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        context.startActivity(intent)
+    }
+}
+
+data class ChangelogEntry(
+    val version: String,
+    val date: String,
+    val items: List<String>,
+)
+
+/** 内置更新日志：随版本手动维护，离线也能看。 */
+object Changelog {
+    val entries = listOf(
+        ChangelogEntry(
+            "2.5.0",
+            "2026-11-22",
+            listOf(
+                "开源：GPL-3.0，作者羽澜",
+                "关于页显示作者、编译时间与开源协议",
+                "新增更新日志，按版本查看改动",
+                "新增更新检测：填 update.json 或 GitHub Release 地址即可检查、下载并直接安装",
+                "扩展功能二级页支持预测返回，底栏不再在二级页冒头",
+                "主题页撤页不再闪出一帧完整页面",
+            ),
+        ),
+        ChangelogEntry(
+            "2.4.8",
+            "2026-11-18",
+            listOf(
+                "修复主题页窗口式预测返回落地时闪一帧",
+                "扩展功能二级页改为跟手预测返回",
+                "底栏显隐只由二级页状态决定，去掉残留路径",
+            ),
+        ),
+        ChangelogEntry(
+            "2.4.7",
+            "2026-11-15",
+            listOf(
+                "主题预览只保留手机，随底栏、液态玻璃、莫奈、模糊与背景实时变化",
+                "深色 / 浅色预览改为可点选，带倾斜反馈",
+            ),
+        ),
+        ChangelogEntry(
+            "2.4.6",
+            "2026-11-14",
+            listOf(
+                "底栏页加入真实底栏预览，尺寸、曲线、子胶囊实时生效",
+                "底栏宽度默认自适应，恢复旧版观感",
+            ),
+        ),
+    )
+}
