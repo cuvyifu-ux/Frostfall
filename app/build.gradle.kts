@@ -23,7 +23,8 @@ android {
         buildConfigField(
             "String",
             "UPDATE_URL",
-            "\"" + ((project.findProperty("updateUrl") as String?) ?: "") + "\"",
+            "\"" + ((project.findProperty("updateUrl") as String?)
+                ?: "https://raw.githubusercontent.com/cuvyifu-ux/Frostfall/main/update.json") + "\"",
         )
     }
 

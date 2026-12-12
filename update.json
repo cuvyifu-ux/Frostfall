@@ -1,0 +1,8 @@
+{
+  "versionCode": 122,
+  "versionName": "2.5.1",
+  "apkUrl": "https://github.com/cuvyifu-ux/Frostfall/releases/download/v2.5.1/Frostfall-2.5.1-debug.apk",
+  "sha256": "b26663a70f27300e143101de82bd7cf84fdb5b0c6c599dc157bbc3631a047bb6",
+  "notes": "首个开源版本：作者羽澜，关于页显示编译时间，新增更新日志与在线更新。",
+  "publishedAt": "2026-11-22"
+}
