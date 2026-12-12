@@ -45,7 +45,7 @@
 也可以把默认地址编进包里，省得每台设备手填：
 
 ```bash
-./gradlew assembleFullRelease -PupdateUrl=https://raw.githubusercontent.com/<owner>/Frostfall/main/update.json
+./gradlew assembleFullRelease -PupdateUrl=https://raw.githubusercontent.com/cuvyifu-ux/Frostfall/main/update.json
 ```
 
 安装走系统安装器（`REQUEST_INSTALL_PACKAGES` + FileProvider 临时授权），模块不申请任何静默安装能力。
