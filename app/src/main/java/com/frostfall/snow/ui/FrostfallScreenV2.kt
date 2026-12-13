@@ -1563,6 +1563,7 @@ private fun AppShell(
                     2 -> "底栏"
                     else -> "扩展功能"
                 }
+                subPage == 5 -> "帧率"
                 subPage == 4 -> "开源"
                 subPage == 3 -> "更新"
                 subPage == 1 -> "主题"
@@ -1725,6 +1726,7 @@ private fun AppShell(
                         AppPrefs.setCardFont(context, it)
                     },
                     titleBlur = titleBlur,
+                    onOpenFps = { subPage = 5 },
                     visible = page == 1,
                     onTitleBlurChange = {
                         titleBlur = it
@@ -1872,6 +1874,30 @@ private fun AppShell(
                 scrollBehavior = scrollBehavior,
                 autoCheck = updateAutoCheck,
                 systemBg = systemBg,
+            )
+        }
+
+        /*
+         * 帧率：替代原来的弹窗，整页选择 + 跳动小球预览。
+         */
+        AnimatedVisibility(
+            visible = subPage == 5,
+            enter = slideInHorizontally(tween(durationMillis = 300, easing = FastOutSlowInEasing)) { it } +
+                fadeIn(tween(durationMillis = 180)),
+            exit = if (skipExit) {
+                ExitTransition.None
+            } else {
+                slideOutHorizontally(tween(durationMillis = 260, easing = FastOutSlowInEasing)) { it } +
+                    fadeOut(tween(durationMillis = 160))
+            },
+        ) {
+            FpsScreen(
+                modifier = backPageLayer,
+                scaffoldPadding = padding,
+                scrollBehavior = scrollBehavior,
+                systemBg = systemBg,
+                currentFps = config.fps,
+                onPick = { fps -> config = config.copy(fps = fps) },
             )
         }
 
@@ -3434,7 +3460,7 @@ private fun ThemePreviewCard(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(120.dp)
+            .height(142.dp)
             .clip(RoundedCornerShape(18.dp))
             .background(cs.surface),
         contentAlignment = Alignment.Center,
@@ -3442,7 +3468,7 @@ private fun ThemePreviewCard(
         Box(contentAlignment = Alignment.Center) {
             // 只留手机：平板那台去掉，手机放大一点，底栏形态才看得清。
             DeviceMock(
-                modifier = Modifier.width(56.dp).height(108.dp),
+                modifier = Modifier.width(68.dp).height(130.dp),
                 systemBg = systemBg,
                 accentColor = accentColor,
                 cardColor = cardColor,
@@ -3529,56 +3555,63 @@ private fun DeviceMock(
                 }
             }
         } else {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 4.dp, vertical = 5.dp),
-            ) {
-                MockContent(
-                    label = label,
-                    accentColor = accentColor,
-                    cardColor = cardColor,
-                    navColor = navColor,
-                    lineColor = lineColor,
-                    faintLine = faintLine,
-                    compact = false,
-                    titleBlur = titleBlur,
-                )
-                Spacer(Modifier.height(3.dp))
-                // 底栏示意：悬浮 / 常规两种形态。
+            // 底栏叠在内容之上：悬浮形态要露出一截内容，才能看出是“浮”起来的。
+            Box(Modifier.fillMaxSize()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 4.dp, vertical = 5.dp),
+                ) {
+                    MockContent(
+                        label = label,
+                        accentColor = accentColor,
+                        cardColor = cardColor,
+                        navColor = navColor,
+                        lineColor = lineColor,
+                        faintLine = faintLine,
+                        compact = false,
+                        titleBlur = titleBlur,
+                    )
+                }
                 if (floatingBar) {
-                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth(0.82f)
-                                .height(8.dp)
-                                .clip(RoundedCornerShape(4.dp))
-                                .background(
-                                    if (glassBar) navColor.copy(alpha = 0.30f) else navColor
-                                )
-                                .border(
-                                    if (glassBar) 0.7.dp else 0.5.dp,
-                                    if (glassBar) lineColor.copy(alpha = 0.5f) else faintLine,
-                                    RoundedCornerShape(4.dp),
-                                ),
-                            horizontalArrangement = Arrangement.SpaceEvenly,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            repeat(3) {
-                                Box(
-                                    Modifier
-                                        .size(2.6.dp)
-                                        .clip(RoundedCornerShape(1.dp))
-                                        .background(if (it == 0) lineColor else faintLine),
-                                )
-                            }
+                    // 悬浮底栏：左右留白、离底一段、圆角 + 投影；玻璃时更透并带一道高光边。
+                    val barShape = RoundedCornerShape(4.5.dp)
+                    Row(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(horizontal = 6.dp)
+                            .padding(bottom = 5.dp)
+                            .fillMaxWidth()
+                            .height(9.dp)
+                            .shadow(if (glassBar) 3.dp else 2.dp, barShape, clip = false)
+                            .clip(barShape)
+                            .background(
+                                if (glassBar) navColor.copy(alpha = 0.55f) else navColor,
+                            )
+                            .border(
+                                if (glassBar) 0.7.dp else 0.5.dp,
+                                if (glassBar) Color.White.copy(alpha = 0.45f) else faintLine,
+                                barShape,
+                            ),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        repeat(3) {
+                            Box(
+                                Modifier
+                                    .size(2.6.dp)
+                                    .clip(RoundedCornerShape(1.dp))
+                                    .background(if (it == 0) accentColor else faintLine),
+                            )
                         }
                     }
                 } else {
+                    // 常规底栏：满宽贴底，和悬浮形态一眼就能区分。
                     Row(
                         modifier = Modifier
+                            .align(Alignment.BottomCenter)
                             .fillMaxWidth()
-                            .height(7.dp)
+                            .height(8.dp)
                             .background(navColor),
                         horizontalArrangement = Arrangement.SpaceEvenly,
                         verticalAlignment = Alignment.CenterVertically,
@@ -3588,7 +3621,7 @@ private fun DeviceMock(
                                 Modifier
                                     .size(2.6.dp)
                                     .clip(RoundedCornerShape(1.dp))
-                                    .background(if (it == 0) lineColor else faintLine),
+                                    .background(if (it == 0) accentColor else faintLine),
                             )
                         }
                     }
@@ -3686,6 +3719,7 @@ private fun SettingsPage(
     titleBlur: Boolean,
     onTitleBlurChange: (Boolean) -> Unit,
     onOpenTheme: () -> Unit,
+    onOpenFps: () -> Unit = {},
     onOpenExtension: () -> Unit = {},
     extUnlocked: Boolean = false,
     visible: Boolean,
@@ -3703,12 +3737,8 @@ private fun SettingsPage(
         listState.scrollToItem(0)
     }
     var showOrange by remember { mutableStateOf(false) }
-    var showFps by remember { mutableStateOf(false) }
     var showLastOne by remember { mutableStateOf(false) }
-    var customFps by remember { mutableStateOf("") }
     var modelExpanded by rememberSaveable { mutableStateOf(false) }
-    val maxHz = remember(context) { RefreshInfo.maxHz(context) }
-    val recommendedFps = remember(context) { RefreshInfo.recommended(context) }
 
     LazyColumn(
         state = listState,
@@ -3837,10 +3867,7 @@ private fun SettingsPage(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(12.dp))
-                        .clickable {
-                            customFps = config.fps.toString()
-                            showFps = true
-                        }
+                        .clickable { onOpenFps() }
                         .padding(vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -3945,20 +3972,6 @@ private fun SettingsPage(
                 }
             }
         }
-    }
-
-    if (showFps) {
-        FpsDialog(
-            current = config.fps,
-            recommended = recommendedFps,
-            maxHz = maxHz,
-            initialCustom = customFps,
-            onDismiss = { showFps = false },
-            onPick = { fps ->
-                onConfigChange(config.copy(fps = fps))
-                showFps = false
-            },
-        )
     }
 
     OrangeNotice(show = showOrange, onDismiss = { showOrange = false })
@@ -4781,109 +4794,6 @@ private fun ImageThumb(name: String, corner: Float, onDelete: (String) -> Unit) 
     }
 }
 
-@Composable
-private fun FpsDialog(
-    current: Int,
-    recommended: Int,
-    maxHz: Int,
-    initialCustom: String,
-    onDismiss: () -> Unit,
-    onPick: (Int) -> Unit,
-) {
-    var draft by remember { mutableStateOf(current) }
-    var custom by remember { mutableStateOf(initialCustom) }
-    val presets = listOf(60, 90, 120, 144, 165, 185)
-    AnimatedDialog(onDismissRequest = onDismiss) { close ->
-        Card(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(20.dp),
-            insideMargin = PaddingValues(20.dp),
-            cornerRadius = 24.dp,
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("帧率", fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
-                Text(
-                    "设备最高 ${maxHz} Hz · 推荐 ${recommended} fps；桌面为降低启动器开销，最高按 60 fps 运行。",
-                    fontSize = 12.sp,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                )
-                ValueSlider(
-                    "帧率",
-                    "$draft fps",
-                    draft.toFloat(),
-                    30f..240f,
-                    keyPoints = listOf(30f, 60f, 90f, 120f, 144f, 165f, 185f, 240f),
-                ) { raw ->
-                    draft = raw.roundToInt().coerceIn(30, 240)
-                    custom = draft.toString()
-                }
-                Row(
-                    modifier = Modifier.horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    presets.forEach { fps ->
-                        Button(
-                            onClick = {
-                                draft = fps
-                                custom = fps.toString()
-                            },
-                            minWidth = 0.dp,
-                            minHeight = 36.dp,
-                            cornerRadius = 12.dp,
-                            colors = if (fps == draft) {
-                                ButtonDefaults.buttonColorsPrimary()
-                            } else {
-                                ButtonDefaults.buttonColors()
-                            },
-                        ) { Text("$fps", fontSize = 12.sp) }
-                    }
-                }
-                Text(
-                    "自定义 30–240",
-                    fontSize = 11.sp,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                )
-                BasicTextField(
-                    value = custom,
-                    onValueChange = { value ->
-                        custom = value.filter(Char::isDigit).take(3)
-                        custom.toIntOrNull()?.let { draft = it.coerceIn(30, 240) }
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(MiuixTheme.colorScheme.primary.copy(alpha = 0.09f))
-                        .padding(horizontal = 14.dp, vertical = 12.dp),
-                    singleLine = true,
-                    textStyle = TextStyle(
-                        fontSize = 17.sp,
-                        color = MiuixTheme.colorScheme.onSurface,
-                    ),
-                    cursorBrush = SolidColor(MiuixTheme.colorScheme.primary),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(
-                        onClick = close,
-                        minWidth = 0.dp,
-                        modifier = Modifier.weight(1f),
-                    ) { Text("取消") }
-                    Button(
-                        onClick = {
-                            val value = custom.toIntOrNull()?.coerceIn(30, 240) ?: draft
-                            close()
-                            onPick(value)
-                        },
-                        minWidth = 0.dp,
-                        modifier = Modifier.weight(1f),
-                        colors = ButtonDefaults.buttonColorsPrimary(),
-                    ) { Text("应用") }
-                }
-            }
-        }
-    }
-}
 
 /**
  * 原样使用 Miuix 的 WindowDialog（外观与 2.1.60 完全一致），只补一个关闭动画：

@@ -1,9 +1,9 @@
 {
-  "versionCode": 129,
-  "versionName": "2.5.8",
-  "apkUrl": "https://github.com/cuvyifu-ux/Frostfall/releases/download/v2.5.8/Frostfall-2.5.8-debug.apk",
-  "sha256": "a83e5c55a3f34b886b2691395b070788596069434359dab4c2dbedf7c4debc58",
-  "size": 14159695,
-  "notes": "检查更新与下载改为多线路，GitHub 直连超时会自动走加速线路。",
+  "versionCode": 130,
+  "versionName": "2.5.9",
+  "apkUrl": "https://github.com/cuvyifu-ux/Frostfall/releases/download/v2.5.9/Frostfall-2.5.9-debug.apk",
+  "sha256": "bbb019ffc27ac4534a85e1e0cd1ebfc82a08abe3759f7bdd8cc3897e5f425ba4",
+  "size": 14176079,
+  "notes": "帧率改成独立页面，小球按设定帧率跳动；主题预览的悬浮底栏改为浮起样式。",
   "publishedAt": "2026-11-22"
 }

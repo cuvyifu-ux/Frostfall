@@ -543,6 +543,15 @@ data class ChangelogEntry(
 object Changelog {
     val entries = listOf(
         ChangelogEntry(
+            "2.5.9",
+            "2026-11-22",
+            listOf(
+                "帧率从弹窗改成独立页面：顶部的球按设定帧率跳动，帧率高低一眼看出",
+                "帧率改成行尾下拉选择，去掉「默认」与滑块、输入框",
+                "主题预览里的悬浮底栏改成真正浮起的样子，开关切换时能看出差别",
+            ),
+        ),
+        ChangelogEntry(
             "2.5.8",
             "2026-11-22",
             listOf(
