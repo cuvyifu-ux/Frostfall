@@ -1152,6 +1152,8 @@ private fun AppShell(
     // 手势收尾时单独淡出，避免“已经滑出去了又被退出动画滑一次”。
     val backAlpha = remember { Animatable(1f) }
     var skipExit by remember { mutableStateOf(false) }
+    // 从第三层退回扩展菜单的那一帧：扩展页不要跟着吃上一次手势的位移，否则会露出下面一帧主页。
+    var returningFromThird by remember { mutableStateOf(false) }
     /*
      * 底栏显隐：目标值只有一个布尔，视觉值交给 animateFloatAsState 自己去追。
      * 以前用 Animatable + barMounted 两个手写状态，快速连点 / 连续打断时两个协程会互相抢，
@@ -1394,6 +1396,12 @@ private fun AppShell(
                 if (commit) {
                     // 底栏和收页同时起步：同一帧、同一时长，落地是同一下。
                     barRising = true
+                    /*
+                     * 第三层退回扩展菜单：下面那层就是扩展页本身，它必须从收尾的第一帧起
+                     * 就留在原位，否则会被这次退出位移一起推走，动画结束那一下露出主页。
+                     */
+                    val fromThird = subPage == 6
+                    if (fromThird) returningFromThird = true
                     launch {
                         switchBlur.animateTo(1f, tween(durationMillis = 90, easing = blurInEasing))
                     }
@@ -1406,11 +1414,16 @@ private fun AppShell(
                          * 收尾期间用户又进来一次（代号变了）：这次退出作废，
                          * 否则会把刚打开的主题页又撤掉，或者把缩小/偏移的中间态留在屏幕上。
                          */
-                        if (backToken != myToken) return@launch
+                        if (backToken != myToken) {
+                            returningFromThird = false
+                            return@launch
+                        }
                         // 第三层只退回扩展菜单，其余二级页退回主界面。
-                        val fromThird = subPage == 6
                         val target = if (fromThird) 2 else 0
-                        if (subPage == target) return@launch
+                        if (subPage == target) {
+                            returningFromThird = false
+                            return@launch
+                        }
                         // 撤页当帧就移除，不要在同一帧再把手势值归零：
                         // 否则会先按“原位满屏”重画一帧，看起来就是闪一下。
                         skipExit = true
@@ -1427,6 +1440,7 @@ private fun AppShell(
                         backWindow.snapTo(0f)
                         backAlpha.snapTo(1f)
                         skipExit = false
+                        returningFromThird = false
                         /*
                          * 这里不能再 snapTo(0f)：撤页是下一帧才生效，
                          * 当帧把位移/缩小抹平，就会闪出一帧“原位满屏”的主题页。
@@ -1964,8 +1978,13 @@ private fun AppShell(
             },
         ) {
             ExtensionPage(
-                // 只有自己当前台时才吃预测返回的位移；被第三层盖住时保持原位。
-                modifier = if (subPage == 2) backPageLayer else Modifier.fillMaxSize(),
+                // 只有自己当前台、且不是刚被第三层退回时才吃预测返回的位移；
+                // 被第三层盖住或正在退回时保持原位，避免露出一帧下面的主页。
+                modifier = if (subPage == 2 && !returningFromThird) {
+                    backPageLayer
+                } else {
+                    Modifier.fillMaxSize()
+                },
                 systemBg = systemBg,
                 scaffoldPadding = padding,
                 onSectionChange = { section ->

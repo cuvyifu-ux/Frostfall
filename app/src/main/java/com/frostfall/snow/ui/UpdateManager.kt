@@ -543,6 +543,13 @@ data class ChangelogEntry(
 object Changelog {
     val entries = listOf(
         ChangelogEntry(
+            "2.5.12",
+            "2026-11-22",
+            listOf(
+                "修复从「主页卡片 / 底栏」退回扩展菜单时，会闪一帧主页的问题",
+            ),
+        ),
+        ChangelogEntry(
             "2.5.11",
             "2026-11-22",
             listOf(
