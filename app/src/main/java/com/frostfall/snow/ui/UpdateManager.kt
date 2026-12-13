@@ -430,14 +430,18 @@ object UpdateManager {
         }
     }
 
-    /** 拉起系统安装器；模块本身不持有任何静默安装能力。 */
-    fun install(context: Context, file: File) {
+    /** 安装意图：界面和通知共用一份，避免两处 flag 不一致。 */
+    fun installIntent(context: Context, file: File): Intent {
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.update", file)
-        val intent = Intent(Intent.ACTION_VIEW).apply {
+        return Intent(Intent.ACTION_VIEW).apply {
             setDataAndType(uri, "application/vnd.android.package-archive")
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
         }
-        context.startActivity(intent)
+    }
+
+    /** 拉起系统安装器；模块本身不持有任何静默安装能力。 */
+    fun install(context: Context, file: File) {
+        context.startActivity(installIntent(context, file))
     }
 }
 
@@ -450,6 +454,16 @@ data class ChangelogEntry(
 /** 内置更新日志：随版本手动维护，离线也能看。 */
 object Changelog {
     val entries = listOf(
+        ChangelogEntry(
+            "2.5.7",
+            "2026-11-22",
+            listOf(
+                "新增更新通知：每 12 小时检查一次，发现新版本发系统通知",
+                "点通知直接进入更新页；同一版本只提醒一次",
+                "下载安装包时，通知栏显示下载进度条，完成后点通知即可安装",
+                "移除「更新来源」说明与「已是最新版」下的小字",
+            ),
+        ),
         ChangelogEntry(
             "2.5.6",
             "2026-11-22",

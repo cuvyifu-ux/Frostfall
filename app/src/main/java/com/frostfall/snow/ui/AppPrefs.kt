@@ -19,6 +19,8 @@ object AppPrefs {
     private const val KEY_SWIPE_SWITCH = "swipe_switch"
     private const val KEY_BACKGROUND = "background"
     private const val KEY_UPDATE_URL = "update_url"
+    private const val KEY_UPDATE_CHECK_AT = "update_check_at"
+    private const val KEY_NOTIFIED_VERSION = "notified_version"
 
     fun monet(context: Context): Boolean =
         context.getSharedPreferences(FILE, Context.MODE_PRIVATE).getBoolean(KEY_MONET, false)
@@ -255,6 +257,25 @@ object AppPrefs {
     fun setUpdateUrl(context: Context, url: String) {
         context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
             .edit().putString(KEY_UPDATE_URL, url).apply()
+    }
+
+    /** 上次自动检查更新的时间戳，用来限流。 */
+    fun lastUpdateCheckAt(context: Context): Long =
+        context.getSharedPreferences(FILE, Context.MODE_PRIVATE).getLong(KEY_UPDATE_CHECK_AT, 0L)
+
+    fun setLastUpdateCheckAt(context: Context, value: Long) {
+        context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+            .edit().putLong(KEY_UPDATE_CHECK_AT, value).apply()
+    }
+
+    /** 已经通知过的版本，避免同一个版本反复提醒。 */
+    fun notifiedVersion(context: Context): String =
+        context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+            .getString(KEY_NOTIFIED_VERSION, "") ?: ""
+
+    fun setNotifiedVersion(context: Context, value: String) {
+        context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+            .edit().putString(KEY_NOTIFIED_VERSION, value).apply()
     }
 
     private fun intPref(context: Context, key: String, def: Int): Int =

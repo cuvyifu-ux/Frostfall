@@ -230,6 +230,7 @@ fun FrostfallScreen(
     onMonetChange: (Boolean) -> Unit,
     background: AppBackground,
     onBackgroundChange: (AppBackground) -> Unit,
+    updateRequest: Int = 0,
 ) {
     val context = LocalContext.current
     var onboarded by rememberSaveable { mutableStateOf(AppPrefs.onboarded(context)) }
@@ -264,6 +265,7 @@ fun FrostfallScreen(
                     onboardingFast = true
                     showOnboarding = true
                 },
+                updateRequest = updateRequest,
             )
         }
     }
@@ -1074,6 +1076,7 @@ private fun AppShell(
     background: AppBackground,
     onBackgroundChange: (AppBackground) -> Unit,
     onShowOnboarding: () -> Unit,
+    updateRequest: Int = 0,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -1085,6 +1088,42 @@ private fun AppShell(
     var page by rememberSaveable { mutableStateOf(0) }
     // 子页面：0 = 不在子页面，1 = 主题。
     var subPage by rememberSaveable { mutableStateOf(0) }
+
+    // 点通知进来：直接落到更新页。
+    LaunchedEffect(updateRequest) {
+        if (updateRequest > 0) subPage = 3
+    }
+
+    /*
+     * 自动检查更新：每 12 小时最多一次，发现新版本发系统通知。
+     * 同一个版本只通知一次，避免反复打扰。
+     */
+    var pendingNotice by remember { mutableStateOf<UpdateInfo?>(null) }
+    val notifyPermission = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        val info = pendingNotice
+        pendingNotice = null
+        if (granted && info != null) UpdateNotifier.show(context, info)
+    }
+    LaunchedEffect(Unit) {
+        if (BuildConfig.PREVIEW) return@LaunchedEffect
+        val now = System.currentTimeMillis()
+        if (now - AppPrefs.lastUpdateCheckAt(context) < 12 * 60 * 60 * 1000L) return@LaunchedEffect
+        AppPrefs.setLastUpdateCheckAt(context, now)
+        val result = UpdateManager.check(context, UpdateManager.MANIFEST_URL)
+        if (result is UpdateResult.Available &&
+            AppPrefs.notifiedVersion(context) != result.info.versionName
+        ) {
+            AppPrefs.setNotifiedVersion(context, result.info.versionName)
+            if (UpdateNotifier.canNotify(context)) {
+                UpdateNotifier.show(context, result.info)
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                pendingNotice = result.info
+                notifyPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
+    }
     var ui by remember {
         mutableStateOf(
             runCatching { DeviceUi.valueOf(AppPrefs.deviceUi(context)) }

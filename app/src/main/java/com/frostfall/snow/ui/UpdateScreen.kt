@@ -86,20 +86,31 @@ fun UpdateScreen(
                 downloading = true
                 progress = 0f
                 error = ""
+                UpdateNotifier.showProgress(context, info.versionName, 0)
                 runCatching {
-                    UpdateManager.download(context, info.apkUrl, info.sha256) { progress = it }
+                    UpdateManager.download(context, info.apkUrl, info.sha256) {
+                        progress = it
+                        UpdateNotifier.showProgress(context, info.versionName, (it * 100).toInt())
+                    }
                 }.onSuccess { file ->
                     pendingFile = file
                     downloading = false
+                    progress = 1f
+                    // 通知栏留一条「下载完成」，点一下就能装
+                    UpdateNotifier.showDownloaded(context, info.versionName, file)
                     if (UpdateManager.canInstall(context)) {
                         runCatching { UpdateManager.install(context, file) }
-                            .onFailure { error = "没拉起安装器：${it.message ?: "未知原因"}" }
+                            .onFailure {
+                                UpdateNotifier.cancelDownload(context)
+                                error = "没拉起安装器：${it.message ?: "未知原因"}"
+                            }
                     } else {
                         UpdateManager.openInstallPermission(context)
                         error = "需要先允许「霜落」安装应用，回来后再点安装"
                     }
                 }.onFailure {
                     downloading = false
+                    UpdateNotifier.cancelDownload(context)
                     error = it.message?.takeIf { m -> m.isNotBlank() } ?: "下载失败"
                 }
             }
@@ -159,12 +170,6 @@ fun UpdateScreen(
                     fontSize = 12.sp,
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 )
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    "读取仓库最新的 Release，按版本号判断新旧；只有比本机新的版本才会提示。",
-                    fontSize = 11.sp,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                )
                 Spacer(Modifier.height(12.dp))
                 Button(
                     onClick = startCheck,
@@ -203,10 +208,7 @@ fun UpdateScreen(
                     insideMargin = PaddingValues(0.dp),
                     cornerRadius = 20.dp,
                 ) {
-                    BasicComponent(
-                        title = "当前已是最新版",
-                        summary = "远端 v${state.remoteVersion} · 本机 v${BuildConfig.VERSION_NAME}",
-                    )
+                    BasicComponent(title = "当前已是最新版")
                 }
             }
         }
