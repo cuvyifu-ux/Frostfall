@@ -451,6 +451,13 @@ data class ChangelogEntry(
 object Changelog {
     val entries = listOf(
         ChangelogEntry(
+            "2.5.6",
+            "2026-11-22",
+            listOf(
+                "检查结果改为「当前已是最新版 / 发现新的版本」，卡片高度不再被裁",
+            ),
+        ),
+        ChangelogEntry(
             "2.5.5",
             "2026-11-22",
             listOf(

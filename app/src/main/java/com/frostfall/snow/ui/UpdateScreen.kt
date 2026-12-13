@@ -200,15 +200,12 @@ fun UpdateScreen(
             item {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
-                    insideMargin = PaddingValues(16.dp),
+                    insideMargin = PaddingValues(0.dp),
                     cornerRadius = 20.dp,
                 ) {
-                    Text("已是最新版本", fontSize = 15.sp, fontWeight = FontWeight.Medium)
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        "远端 v${state.remoteVersion}，本机 v${BuildConfig.VERSION_NAME}",
-                        fontSize = 11.sp,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    BasicComponent(
+                        title = "当前已是最新版",
+                        summary = "远端 v${state.remoteVersion} · 本机 v${BuildConfig.VERSION_NAME}",
                     )
                 }
             }
@@ -217,46 +214,45 @@ fun UpdateScreen(
             item {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
+                    insideMargin = PaddingValues(0.dp),
+                    cornerRadius = 20.dp,
+                ) {
+                    BasicComponent(
+                        title = "发现新的版本 v${state.info.versionName}",
+                        summary = buildString {
+                            if (state.info.sizeBytes > 0) {
+                                append(formatSize(state.info.sizeBytes))
+                                append(" · ")
+                            }
+                            if (state.info.publishedAt.isNotBlank()) {
+                                append(state.info.publishedAt)
+                                append(" · ")
+                            }
+                            append("本机 v${BuildConfig.VERSION_NAME}")
+                        },
+                    )
+                }
+            }
+            item {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
                     insideMargin = PaddingValues(16.dp),
                     cornerRadius = 20.dp,
                 ) {
-                    Text(
-                        "发现新版本 v${state.info.versionName}",
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Medium,
-                    )
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        buildString {
-                            append("v")
-                            append(state.info.versionName)
-                            if (state.info.sizeBytes > 0) {
-                                append(" · ")
-                                append(formatSize(state.info.sizeBytes))
-                            }
-                            if (state.info.publishedAt.isNotBlank()) {
-                                append(" · ")
-                                append(state.info.publishedAt)
-                            }
-                        },
-                        fontSize = 11.sp,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    )
-                    Spacer(Modifier.height(6.dp))
+                    if (state.info.notes.isNotBlank()) {
+                        Text(
+                            state.info.notes,
+                            fontSize = 12.sp,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        )
+                        Spacer(Modifier.height(8.dp))
+                    }
                     Text(
                         state.info.apkUrl,
                         fontSize = 10.sp,
                         color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                         maxLines = 2,
                     )
-                    if (state.info.notes.isNotBlank()) {
-                        Spacer(Modifier.height(8.dp))
-                        Text(
-                            state.info.notes,
-                            fontSize = 12.sp,
-                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                        )
-                    }
                     if (downloading) {
                         Spacer(Modifier.height(12.dp))
                         ProgressBar(progress)
