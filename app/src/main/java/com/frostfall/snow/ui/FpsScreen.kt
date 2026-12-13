@@ -50,6 +50,7 @@ import top.yukonga.miuix.kmp.basic.DropdownItem
 import top.yukonga.miuix.kmp.basic.ListPopupColumn
 import top.yukonga.miuix.kmp.basic.PopupPositionProvider
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
+import top.yukonga.miuix.kmp.basic.Slider
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.overlay.OverlayListPopup
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -155,6 +156,45 @@ fun FpsScreen(
                         }
                     }
                 }
+            }
+        }
+
+        item {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                insideMargin = PaddingValues(16.dp),
+                cornerRadius = 20.dp,
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        "自定义",
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        "$currentFps fps",
+                        fontSize = 12.sp,
+                        color = MiuixTheme.colorScheme.primary,
+                    )
+                }
+                Slider(
+                    value = currentFps.toFloat().coerceIn(30f, 185f),
+                    onValueChange = { raw -> onPick(snapFps(raw)) },
+                    valueRange = 30f..185f,
+                    keyPoints = FPS_STOPS.map { it.toFloat() },
+                    showKeyPoints = true,
+                    // 靠近卡点就吸过去，不用刚好压在点上。
+                    magnetThreshold = 0.06f,
+                )
+                Text(
+                    "卡点 30 / 45 / 60 / 90 / 120 / 144 / 165 / 185",
+                    fontSize = 11.sp,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                )
             }
         }
 
@@ -271,6 +311,13 @@ private fun FpsPreviewCard(fps: Int) {
         )
     }
 }
+
+/** 自定义帧率条的卡点。 */
+private val FPS_STOPS = listOf(30, 45, 60, 90, 120, 144, 165, 185)
+
+/** 拖到哪都先落到最近的卡点上，保证不会停在 97 这种值。 */
+private fun snapFps(raw: Float): Int =
+    FPS_STOPS.minByOrNull { kotlin.math.abs(it - raw) } ?: 60
 
 /** 原动画 80 帧里每 4 帧一个采样点，x 是匀速推进。 */
 private val TRAIL_X = floatArrayOf(

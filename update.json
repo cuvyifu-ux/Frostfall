@@ -1,9 +1,9 @@
 {
-  "versionCode": 131,
-  "versionName": "2.5.10",
-  "apkUrl": "https://github.com/cuvyifu-ux/Frostfall/releases/download/v2.5.10/Frostfall-2.5.10-debug.apk",
-  "sha256": "a4bf04cdb2d4d65e7958a1beba7d4078a1ae41415fa99eaf6978b206aeb8b1f4",
-  "size": 14223758,
-  "notes": "帧率预览的小球改为沿波浪轨道滚动，轨迹取自「屏幕刷新率」动画。",
+  "versionCode": 132,
+  "versionName": "2.5.11",
+  "apkUrl": "https://github.com/cuvyifu-ux/Frostfall/releases/download/v2.5.11/Frostfall-2.5.11-debug.apk",
+  "sha256": "49d7be026f7bfd104b0686690a2690d8576bc95188a169a47e4301a164e609f0",
+  "size": 14819928,
+  "notes": "自定义帧率条；扩展功能第三层；修复预测返回重复滑入；主题预览加入平板。",
   "publishedAt": "2026-11-22"
 }

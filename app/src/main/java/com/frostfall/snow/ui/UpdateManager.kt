@@ -543,6 +543,16 @@ data class ChangelogEntry(
 object Changelog {
     val entries = listOf(
         ChangelogEntry(
+            "2.5.11",
+            "2026-11-22",
+            listOf(
+                "帧率页新增自定义帧率条，30–185 共 8 个卡点，滑到附近自动吸附",
+                "扩展功能的「主页卡片」「底栏」升级为第三层，返回时先退回扩展菜单",
+                "修复扩展页用预测返回收起后，页面又自己从边上滑进来一次的问题",
+                "主题预览同时显示手机与平板，两台按各自比例跟着设置实时重绘",
+            ),
+        ),
+        ChangelogEntry(
             "2.5.10",
             "2026-11-22",
             listOf(

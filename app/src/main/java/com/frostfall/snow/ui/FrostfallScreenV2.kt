@@ -1406,11 +1406,27 @@ private fun AppShell(
                          * 收尾期间用户又进来一次（代号变了）：这次退出作废，
                          * 否则会把刚打开的主题页又撤掉，或者把缩小/偏移的中间态留在屏幕上。
                          */
-                        if (backToken != myToken || subPage == 0) return@launch
+                        if (backToken != myToken) return@launch
+                        // 第三层只退回扩展菜单，其余二级页退回主界面。
+                        val fromThird = subPage == 6
+                        val target = if (fromThird) 2 else 0
+                        if (subPage == target) return@launch
                         // 撤页当帧就移除，不要在同一帧再把手势值归零：
-                        // 否则会先按“原位满屏”重画一帧，看起来就是闪一下主题页。
+                        // 否则会先按“原位满屏”重画一帧，看起来就是闪一下。
                         skipExit = true
-                        subPage = 0
+                        if (fromThird) extSection = 0
+                        subPage = target
+                        /*
+                         * 撤页之后必须把收尾余值抹平：以前留给“下次打开时复位”，
+                         * 结果下次进场的第一帧还带着“已滑出屏幕”的位移，
+                         * 看起来就是页面又自己从边上滑进来一次。
+                         */
+                        withFrameNanos { }
+                        backExit.snapTo(0f)
+                        backPull = 0f
+                        backWindow.snapTo(0f)
+                        backAlpha.snapTo(1f)
+                        skipExit = false
                         /*
                          * 这里不能再 snapTo(0f)：撤页是下一帧才生效，
                          * 当帧把位移/缩小抹平，就会闪出一帧“原位满屏”的主题页。
@@ -1451,10 +1467,14 @@ private fun AppShell(
         barRising = subPage == 0
     }
 
-    // 打开主题页时复位手势状态，下次进来从头开始。
+    // 打开二级页时复位手势状态，下次进来从头开始。
+    var prevSubPage by remember { mutableStateOf(0) }
     LaunchedEffect(subPage) {
+        val entering = prevSubPage == 0 && subPage != 0
+        prevSubPage = subPage
+        // 进菜单时才清掉第三层的分区；进第三层本身不能清，否则会画成底栏。
         if (subPage == 2) extSection = 0
-        if (subPage != 0) {
+        if (entering) {
             // 作废上一条还没走完的收尾协程。
             backToken++
             // 上一次收起的余值在这里清掉；这时这一页还没画出来，看不到跳变。
@@ -1558,11 +1578,8 @@ private fun AppShell(
         containerColor = systemBg,
         topBar = {
             val barTitle = when {
-                subPage == 2 -> when (extSection) {
-                    1 -> "主页卡片"
-                    2 -> "底栏"
-                    else -> "扩展功能"
-                }
+                subPage == 6 -> if (extSection == 1) "主页卡片" else "底栏"
+                subPage == 2 -> "扩展功能"
                 subPage == 5 -> "帧率"
                 subPage == 4 -> "开源"
                 subPage == 3 -> "更新"
@@ -1581,7 +1598,15 @@ private fun AppShell(
                 navigationIcon = {
                     if (subPage != 0) {
                         IconButton(onClick = {
-                            if (subPage == 2 && extSection != 0) extSection = 0 else subPage = 0
+                            when {
+                                subPage == 6 -> {
+                                    // 第三层先退回扩展菜单，菜单不能跟着一起收走。
+                                    extSection = 0
+                                    subPage = 2
+                                }
+                                subPage == 2 && extSection != 0 -> extSection = 0
+                                else -> subPage = 0
+                            }
                         }) {
                             Icon(
                                 imageVector = MiuixIcons.Basic.ArrowRight,
@@ -1924,10 +1949,11 @@ private fun AppShell(
         }
 
         /*
-         * 扩展功能：和主题页同一套二级页进场，只有解锁后才会被打开。
+         * 第二层：扩展功能菜单。
+         * 第三层（主页卡片 / 底栏）出现时这一页保持在下面，不再收起，退回来时不用重新进场。
          */
         AnimatedVisibility(
-            visible = subPage == 2,
+            visible = subPage == 2 || subPage == 6,
             enter = slideInHorizontally(tween(durationMillis = 300, easing = FastOutSlowInEasing)) { it } +
                 fadeIn(tween(durationMillis = 180)),
             exit = if (skipExit) {
@@ -1938,9 +1964,34 @@ private fun AppShell(
             },
         ) {
             ExtensionPage(
+                // 只有自己当前台时才吃预测返回的位移；被第三层盖住时保持原位。
+                modifier = if (subPage == 2) backPageLayer else Modifier.fillMaxSize(),
+                systemBg = systemBg,
+                scaffoldPadding = padding,
+                onSectionChange = { section ->
+                    extSection = section
+                    subPage = 6
+                },
+            )
+        }
+
+        /*
+         * 第三层：扩展功能的具体面板，从右侧盖到菜单上面，返回时只退回菜单。
+         */
+        AnimatedVisibility(
+            visible = subPage == 6,
+            enter = slideInHorizontally(tween(durationMillis = 300, easing = FastOutSlowInEasing)) { it } +
+                fadeIn(tween(durationMillis = 180)),
+            exit = if (skipExit) {
+                ExitTransition.None
+            } else {
+                slideOutHorizontally(tween(durationMillis = 260, easing = FastOutSlowInEasing)) { it } +
+                    fadeOut(tween(durationMillis = 160))
+            },
+        ) {
+            ExtensionDetail(
                 modifier = backPageLayer,
                 section = extSection,
-                onSectionChange = { extSection = it },
                 systemBg = systemBg,
                 scaffoldPadding = padding,
                 floatingBar = floatingBar,
@@ -2230,11 +2281,29 @@ private fun PowerCard(
 /* 扩展功能（调试页）                                                  */
 /* ------------------------------------------------------------------ */
 
+/**
+ * 第二层：扩展功能的菜单。点进去的「主页卡片 / 底栏」是第三层，不再在这里替换内容。
+ */
 @Composable
 private fun ExtensionPage(
     modifier: Modifier = Modifier,
-    section: Int,
+    systemBg: Color,
+    scaffoldPadding: PaddingValues,
     onSectionChange: (Int) -> Unit,
+) {
+    ExtensionMenu(
+        modifier = modifier,
+        systemBg = systemBg,
+        scaffoldPadding = scaffoldPadding,
+        onSectionChange = onSectionChange,
+    )
+}
+
+/** 第三层：扩展功能的具体面板，盖在菜单之上。 */
+@Composable
+private fun ExtensionDetail(
+    modifier: Modifier = Modifier,
+    section: Int,
     systemBg: Color,
     scaffoldPadding: PaddingValues,
     floatingBar: Boolean,
@@ -2272,86 +2341,9 @@ private fun ExtensionPage(
     checkWeight: Int,
     onCheckWeightChange: (Int) -> Unit,
 ) {
-    /*
-     * 二级页也要跟手：手势往回拉时整页跟着往右走，松手过了半程才真的退回菜单。
-     * 之前这里挂的是普通 BackHandler，它把系统手势吃掉，所以二级页没有预返回动画。
-     */
-    val sectionScope = rememberCoroutineScope()
-    var sectionPull by remember { mutableFloatStateOf(0f) }
-    var sectionSettleJob by remember { mutableStateOf<Job?>(null) }
-    PredictiveBackHandler(enabled = section != 0) { progress ->
-        sectionSettleJob?.cancel()
-        var pulled = 0f
-        try {
-            progress.collect { event ->
-                pulled = event.progress.coerceIn(0f, 1f)
-                sectionPull = pulled
-            }
-        } catch (cancel: CancellationException) {
-            // 系统收回手势，按当前进度决定落点。
-        }
-        val commit = pulled >= 0.5f
-        sectionSettleJob = sectionScope.launch {
-            animate(
-                initialValue = sectionPull,
-                targetValue = if (commit) 1f else 0f,
-                animationSpec = tween(
-                    durationMillis = if (commit) 170 else 220,
-                    easing = FastOutSlowInEasing,
-                ),
-            ) { value, _ -> sectionPull = value }
-            if (commit) {
-                /*
-                 * 只切 section，不动 sectionPull：同帧抹平会让还在退场的二级页
-                 * 跳回原位，闪出一帧完整页面。位移留给退场动画，结束后再归零。
-                 */
-                onSectionChange(0)
-            }
-        }
-    }
-
-    // 菜单本身不跟手；退场中的二级页保持被拖走的位置，不会闪回原位。
-    LaunchedEffect(section) {
-        if (section != 0) {
-            sectionPull = 0f
-        } else {
-            kotlinx.coroutines.delay(320)
-            sectionPull = 0f
-        }
-    }
-    Box(modifier = modifier.fillMaxSize()) {
-    AnimatedContent(
-        targetState = section,
-        modifier = Modifier.fillMaxSize(),
-        transitionSpec = {
-            val forward = targetState > initialState
-            (
-                slideInHorizontally(tween(280, easing = FastOutSlowInEasing)) {
-                    if (forward) it else -it / 3
-                } + fadeIn(tween(180))
-                ) togetherWith (
-                slideOutHorizontally(tween(240, easing = FastOutSlowInEasing)) {
-                    if (forward) -it / 3 else it
-                } + fadeOut(tween(140))
-                )
-        },
-        label = "extSection",
-    ) { sec ->
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .graphicsLayer {
-                    val p = if (sec == 0) 0f else sectionPull
-                    translationX = p * size.width
-                },
-        ) {
-        when (sec) {
-            0 -> ExtensionMenu(
-                systemBg = systemBg,
-                scaffoldPadding = scaffoldPadding,
-                onSectionChange = onSectionChange,
-            )
-            1 -> ExtensionCardSection(
+    Box(modifier = modifier.fillMaxSize().background(systemBg)) {
+        if (section == 1) {
+            ExtensionCardSection(
                 systemBg = systemBg,
                 scaffoldPadding = scaffoldPadding,
                 cardWidth = cardWidth,
@@ -2365,7 +2357,8 @@ private fun ExtensionPage(
                 checkWeight = checkWeight,
                 onCheckWeightChange = onCheckWeightChange,
             )
-            else -> ExtensionBarSection(
+        } else {
+            ExtensionBarSection(
                 systemBg = systemBg,
                 scaffoldPadding = scaffoldPadding,
                 floatingBar = floatingBar,
@@ -2394,20 +2387,20 @@ private fun ExtensionPage(
                 onLensRefractChange = onLensRefractChange,
             )
         }
-        }
-    }
     }
 }
+
 
 /** 扩展功能的落地页：两块，各自再进一页。 */
 @Composable
 private fun ExtensionMenu(
+    modifier: Modifier = Modifier,
     systemBg: Color,
     scaffoldPadding: PaddingValues,
     onSectionChange: (Int) -> Unit,
 ) {
     LazyColumn(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxSize()
             .background(systemBg),
         contentPadding = PaddingValues(
@@ -3460,15 +3453,19 @@ private fun ThemePreviewCard(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(142.dp)
+            .height(168.dp)
             .clip(RoundedCornerShape(18.dp))
             .background(cs.surface),
         contentAlignment = Alignment.Center,
     ) {
-        Box(contentAlignment = Alignment.Center) {
-            // 只留手机：平板那台去掉，手机放大一点，底栏形态才看得清。
+        Row(
+            modifier = Modifier.padding(horizontal = 18.dp),
+            horizontalArrangement = Arrangement.spacedBy(20.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            // 手机 9:19.5、平板 16:10，各自按本来的比例画，设置一变两台同时重绘。
             DeviceMock(
-                modifier = Modifier.width(68.dp).height(130.dp),
+                modifier = Modifier.width(62.dp).height(134.dp),
                 systemBg = systemBg,
                 accentColor = accentColor,
                 cardColor = cardColor,
@@ -3478,6 +3475,21 @@ private fun ThemePreviewCard(
                 outline = outline,
                 label = "霜落",
                 tablet = false,
+                floatingBar = floatingBar,
+                glassBar = glassBar,
+                titleBlur = titleBlur,
+            )
+            DeviceMock(
+                modifier = Modifier.width(148.dp).height(92.dp),
+                systemBg = systemBg,
+                accentColor = accentColor,
+                cardColor = cardColor,
+                navColor = navColor,
+                lineColor = lineColor,
+                faintLine = faintLine,
+                outline = outline,
+                label = "霜落",
+                tablet = true,
                 floatingBar = floatingBar,
                 glassBar = glassBar,
                 titleBlur = titleBlur,
