@@ -7,8 +7,12 @@ import android.os.Build
 import android.provider.Settings
 import androidx.core.content.FileProvider
 import com.frostfall.snow.BuildConfig
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.concurrent.atomic.AtomicInteger
 import org.json.JSONObject
 import java.io.File
 import java.net.HttpURLConnection
@@ -64,6 +68,25 @@ object UpdateManager {
 
     const val URL_HINT = "https://github.com/<owner>/Frostfall/releases/download/v2.5.3/Frostfall-2.5.3-debug.apk"
 
+    /*
+     * 国内访问 github.com 经常超时，所以同时准备直连和几个公共加速前缀，
+     * 检查时并发打过去，谁先返回用谁；下载沿用先成功的那条线路。
+     * 前缀为空串表示直连。
+     */
+    private val MIRRORS = listOf(
+        "",
+        "https://ghfast.top/",
+        "https://gh-proxy.com/",
+        "https://ghproxy.net/",
+    )
+
+    /** 上次检查成功的线路，下载时优先复用。 */
+    @Volatile
+    private var activePrefix: String = ""
+
+    private fun via(url: String, prefix: String): String =
+        if (prefix.isEmpty()) url else prefix + url
+
     suspend fun check(context: Context, rawUrl: String): UpdateResult = withContext(Dispatchers.IO) {
         if (BuildConfig.PREVIEW) {
             return@withContext UpdateResult.Failed("预览包不提供在线更新，请安装正式包")
@@ -82,7 +105,7 @@ object UpdateManager {
                 url.contains("github.com") &&
                     (url.contains("/releases/latest") || url.contains("/releases.atom")) ->
                     checkGithubReleases(url)
-                else -> parse(request(url))
+                else -> parse(raceText(url).second)
             }
         }.getOrElse { t ->
             UpdateResult.Failed(t.message?.takeIf { it.isNotBlank() } ?: "无法连接更新源")
@@ -100,14 +123,15 @@ object UpdateManager {
         return ""
     }
 
-    private fun checkGithubReleases(url: String): UpdateResult {
+    private suspend fun checkGithubReleases(url: String): UpdateResult {
         val match = Regex("""github\.com/([^/]+)/([^/]+)/releases""").find(url)
             ?: throw IllegalStateException("链接格式不对，需要 github.com/<owner>/<repo>")
         val owner = match.groupValues[1]
         val repo = match.groupValues[2]
 
-        // 公开的 atom feed，不带 API 额度限制。
-        val atom = request("https://github.com/$owner/$repo/releases.atom")
+        // 公开的 atom feed，不带 API 额度限制；多线路竞速，谁先通用谁。
+        val (prefix, atom) = raceText("https://github.com/$owner/$repo/releases.atom")
+        activePrefix = prefix
         val tag = Regex("""/releases/tag/([^"<\s]+)""").find(atom)?.groupValues?.get(1)
             ?: throw IllegalStateException("仓库里还没有发布版本")
         val version = tag.removePrefix("v").removePrefix("V")
@@ -138,12 +162,29 @@ object UpdateManager {
         )
     }
 
-    /** 只取响应头里的长度；不可达返回 -1。 */
-    private fun headSize(url: String): Long {
-        val direct = runCatching { sizeByHead(url) }.getOrDefault(-1L)
-        if (direct > 0) return direct
-        // Release 资产会被 302 到对象存储，个别实现跟随 HEAD 后拿不到长度，退一步只取 1 字节。
-        return runCatching { sizeByRange(url) }.getOrDefault(-1L)
+    /** 只取响应头里的长度；多线路并发，全失败返回 -1。 */
+    private suspend fun headSize(url: String): Long = coroutineScope {
+        val winner = CompletableDeferred<Long>()
+        val done = AtomicInteger(0)
+        val total = MIRRORS.size
+        val jobs = MIRRORS.map { prefix ->
+            launch(Dispatchers.IO) {
+                val size = runCatching { sizeByHead(via(url, prefix)) }
+                    .getOrDefault(-1L)
+                    .takeIf { it > 0 }
+                    // Release 资产会被 302 到对象存储，个别实现跟随 HEAD 后拿不到长度，退一步只取 1 字节。
+                    ?: runCatching { sizeByRange(via(url, prefix)) }.getOrDefault(-1L)
+                if (size > 0 && !winner.isCompleted) winner.complete(size)
+                if (done.incrementAndGet() == total && !winner.isCompleted) {
+                    winner.complete(-1L)
+                }
+            }
+        }
+        try {
+            winner.await()
+        } finally {
+            jobs.forEach { it.cancel() }
+        }
     }
 
     private fun sizeByHead(url: String): Long {
@@ -180,9 +221,9 @@ object UpdateManager {
         }
     }
 
-    private fun assetsApkUrl(owner: String, repo: String, tag: String): String? {
+    private suspend fun assetsApkUrl(owner: String, repo: String, tag: String): String? {
         val html = runCatching {
-            request("https://github.com/$owner/$repo/releases/expanded_assets/$tag")
+            raceText("https://github.com/$owner/$repo/releases/expanded_assets/$tag").second
         }.getOrNull() ?: return null
         val path = Regex("""href="(/[^"]*?/releases/download/[^"]+?\.apk)""")
             .find(html)?.groupValues?.get(1) ?: return null
@@ -190,7 +231,7 @@ object UpdateManager {
     }
 
     /** 直链：只取响应头，不下载正文。 */
-    private fun checkDirect(url: String): UpdateResult {
+    private suspend fun checkDirect(url: String): UpdateResult {
         val version = versionFromUrl(url)
         if (version.isBlank()) {
             throw IllegalStateException("链接里找不到版本号，文件名请带上版本号")
@@ -212,10 +253,10 @@ object UpdateManager {
         )
     }
 
-    private fun request(url: String): String {
+    private fun request(url: String, connectMs: Int = 8_000, readMs: Int = 8_000): String {
         val conn = (URL(url).openConnection() as HttpURLConnection).apply {
-            connectTimeout = 12_000
-            readTimeout = 15_000
+            connectTimeout = connectMs
+            readTimeout = readMs
             instanceFollowRedirects = true
             requestMethod = "GET"
             setRequestProperty("User-Agent", "Frostfall/${BuildConfig.VERSION_NAME}")
@@ -235,6 +276,29 @@ object UpdateManager {
             return conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
         } finally {
             conn.disconnect()
+        }
+    }
+
+    /** 并发请求同一个地址的多个线路，返回最先成功的那条和正文。 */
+    private suspend fun raceText(url: String): Pair<String, String> = coroutineScope {
+        val winner = CompletableDeferred<Pair<String, String>>()
+        val done = AtomicInteger(0)
+        val total = MIRRORS.size
+        val jobs = MIRRORS.map { prefix ->
+            launch(Dispatchers.IO) {
+                runCatching { request(via(url, prefix)) }
+                    .onSuccess { text -> if (!winner.isCompleted) winner.complete(prefix to text) }
+                if (done.incrementAndGet() == total && !winner.isCompleted) {
+                    winner.completeExceptionally(
+                        IllegalStateException("连不上更新源，换个网络或稍后再试"),
+                    )
+                }
+            }
+        }
+        try {
+            winner.await()
+        } finally {
+            jobs.forEach { it.cancel() }
         }
     }
 
@@ -353,6 +417,30 @@ object UpdateManager {
         sha256: String = "",
         onProgress: (Float) -> Unit,
     ): File = withContext(Dispatchers.IO) {
+        // 先走上次检查成功的那条线路，不行再挨个换，最多试三次。
+        val order = (listOf(activePrefix) + MIRRORS).distinct().take(3)
+        var lastError: Throwable? = null
+        for (prefix in order) {
+            try {
+                val file = downloadOnce(context, via(apkUrl, prefix), sha256, onProgress)
+                activePrefix = prefix
+                return@withContext file
+            } catch (t: Throwable) {
+                lastError = t
+                onProgress(0f)
+            }
+        }
+        throw IllegalStateException(
+            "下载失败：${lastError?.message?.takeIf { it.isNotBlank() } ?: "网络不通，换个网络再试"}",
+        )
+    }
+
+    private fun downloadOnce(
+        context: Context,
+        apkUrl: String,
+        sha256: String,
+        onProgress: (Float) -> Unit,
+    ): File {
         val dir = File(context.cacheDir, "updates").apply { mkdirs() }
         // 只留最新一个，别把缓存撑大。
         dir.listFiles()?.forEach { if (it.isFile && it.name.endsWith(".apk")) it.delete() }
@@ -397,7 +485,7 @@ object UpdateManager {
                 }
             }
             onProgress(1f)
-            target
+            return target
         } finally {
             conn.disconnect()
         }
@@ -454,6 +542,14 @@ data class ChangelogEntry(
 /** 内置更新日志：随版本手动维护，离线也能看。 */
 object Changelog {
     val entries = listOf(
+        ChangelogEntry(
+            "2.5.8",
+            "2026-11-22",
+            listOf(
+                "检查更新改为多线路并发：直连不通时自动走加速线路，不再卡在 GitHub 超时",
+                "下载安装包同样按线路切换，失败自动重试",
+            ),
+        ),
         ChangelogEntry(
             "2.5.7",
             "2026-11-22",
