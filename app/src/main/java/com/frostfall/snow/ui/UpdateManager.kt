@@ -543,6 +543,14 @@ data class ChangelogEntry(
 object Changelog {
     val entries = listOf(
         ChangelogEntry(
+            "2.5.10",
+            "2026-11-22",
+            listOf(
+                "帧率预览的小球改成沿波浪轨道滚动，轨迹与速率取自「屏幕刷新率」的动画",
+                "低帧率时小球位置会一格一格地跳，高帧率才连成顺滑的一条",
+            ),
+        ),
+        ChangelogEntry(
             "2.5.9",
             "2026-11-22",
             listOf(

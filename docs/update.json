@@ -1,9 +1,9 @@
 {
-  "versionCode": 130,
-  "versionName": "2.5.9",
-  "apkUrl": "https://github.com/cuvyifu-ux/Frostfall/releases/download/v2.5.9/Frostfall-2.5.9-debug.apk",
-  "sha256": "bbb019ffc27ac4534a85e1e0cd1ebfc82a08abe3759f7bdd8cc3897e5f425ba4",
-  "size": 14176079,
-  "notes": "帧率改成独立页面，小球按设定帧率跳动；主题预览的悬浮底栏改为浮起样式。",
+  "versionCode": 131,
+  "versionName": "2.5.10",
+  "apkUrl": "https://github.com/cuvyifu-ux/Frostfall/releases/download/v2.5.10/Frostfall-2.5.10-debug.apk",
+  "sha256": "a4bf04cdb2d4d65e7958a1beba7d4078a1ae41415fa99eaf6978b206aeb8b1f4",
+  "size": 14223758,
+  "notes": "帧率预览的小球改为沿波浪轨道滚动，轨迹取自「屏幕刷新率」动画。",
   "publishedAt": "2026-11-22"
 }

@@ -26,17 +26,21 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.withFrameNanos
 import kotlin.math.PI
-import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlin.math.sin
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Card
@@ -49,6 +53,7 @@ import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.overlay.OverlayListPopup
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import com.frostfall.snow.R
 
 /**
  * 「帧率」二级页。
@@ -183,22 +188,35 @@ fun FpsScreen(
     }
 }
 
-/** 预览带：橙绿渐变 + 按帧率跳动的小球。 */
+/**
+ * 预览带：橙绿渐变 + 沿波浪轨道滚动的小球。
+ *
+ * 轨迹直接取自「屏幕刷新率」动画里那颗球的 Lottie 关键帧（968×306 画布、80 帧 @60fps，
+ * 即 1.33 秒滚一个来回），只按卡片尺寸等比缩放；显示节奏按设定帧率采样，
+ * 帧率低就能看到位置一格一格地跳。
+ */
 @Composable
 private fun FpsPreviewCard(fps: Int) {
     var phase by remember { mutableFloatStateOf(0f) }
     LaunchedEffect(fps) {
+        val total = 1_333_000_000L
         val step = 1_000_000_000L / fps.coerceIn(1, 240)
+        var origin = -1L
         var next = 0L
         while (true) {
             val now = withFrameNanos { it }
+            if (origin < 0L) {
+                origin = now
+                next = now
+            }
             if (now >= next) {
-                phase = (phase + 0.012f) % 1f
+                phase = ((now - origin) % total) / total.toFloat()
                 next = now + step
             }
         }
     }
 
+    val ball = ImageBitmap.imageResource(R.drawable.fps_ball)
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -210,25 +228,32 @@ private fun FpsPreviewCard(fps: Int) {
                 ),
             ),
     ) {
-        val twoPi = (PI * 2).toFloat()
         Canvas(Modifier.fillMaxSize()) {
-            val radius = 16.dp.toPx()
-            val floorY = size.height - 30.dp.toPx() - radius
-            val cx = size.width / 2f + sin(phase * twoPi) * (size.width * 0.28f)
-            val bounce = abs(sin(phase * twoPi * 2f))
-            val cy = floorY - bounce * (size.height * 0.52f)
-
-            // 地面投影，跳得越高越淡越小
-            drawOval(
-                color = Color.Black.copy(alpha = 0.12f * (1f - bounce * 0.55f)),
-                topLeft = Offset(cx - radius * (1.2f - bounce * 0.4f), size.height - 32.dp.toPx()),
-                size = Size(radius * (2.4f - bounce * 0.8f), 6.dp.toPx()),
-            )
-            drawCircle(Color.White.copy(alpha = 0.96f), radius, Offset(cx, cy))
-            drawCircle(
-                Color.White.copy(alpha = 0.5f),
-                radius * 0.34f,
-                Offset(cx - radius * 0.3f, cy - radius * 0.3f),
+            // 画布换算：原动画 968×306，球直径 92（368×25%）。
+            val sx = size.width / 968f
+            val sy = size.height / 306f
+            val radius = 46f * sx
+            val cx = trailX(phase) * sx
+            val cy = trailY(phase) * sy
+            // 原动画在 32–44 帧把球压扁过一下，这里照做，落地感更实。
+            val squash = if (phase in 0.40f..0.55f) {
+                val p = (phase - 0.40f) / 0.15f
+                1f - 0.10f * sin(p * PI.toFloat())
+            } else {
+                1f
+            }
+            val half = radius
+            drawImage(
+                image = ball,
+                dstOffset = IntOffset(
+                    (cx - half).roundToInt(),
+                    (cy - half * squash).roundToInt(),
+                ),
+                dstSize = IntSize(
+                    (half * 2f).roundToInt(),
+                    (half * 2f * squash).roundToInt(),
+                ),
+                filterQuality = FilterQuality.Medium,
             )
         }
         Text(
@@ -239,10 +264,35 @@ private fun FpsPreviewCard(fps: Int) {
             color = Color.White,
         )
         Text(
-            "按设定帧率跳动",
+            "按设定帧率滚动",
             modifier = Modifier.align(Alignment.BottomStart).padding(14.dp),
             fontSize = 11.sp,
             color = Color.White.copy(alpha = 0.92f),
         )
     }
 }
+
+/** 原动画 80 帧里每 4 帧一个采样点，x 是匀速推进。 */
+private val TRAIL_X = floatArrayOf(
+    -47f, 12f, 71f, 130f, 189f, 248f, 307f, 366f, 425f, 489.176f, 553.934f,
+    618.692f, 683.451f, 748.209f, 812.967f, 877.725f, 942.484f, 1007.242f,
+    1072f, 1072f, 1072f,
+)
+
+/** 同一条轨道上的 y：先下坡、再上坡、最后再滑下去，形成一次完整的波浪。 */
+private val TRAIL_Y = floatArrayOf(
+    29f, 33.456f, 46.008f, 65.683f, 91.769f, 123.774f, 161.417f, 204.707f, 254.477f,
+    208.666f, 161.122f, 123.578f, 96.034f, 78.49f, 70.946f, 73.402f, 85.858f,
+    108.314f, 140.77f, 183.226f, 235.682f,
+)
+
+private fun trailAt(trail: FloatArray, t: Float): Float {
+    val clamped = t.coerceIn(0f, 1f) * (trail.size - 1)
+    val i = clamped.toInt().coerceAtMost(trail.size - 2)
+    val f = clamped - i
+    return trail[i] + (trail[i + 1] - trail[i]) * f
+}
+
+private fun trailX(phase: Float): Float = trailAt(TRAIL_X, phase)
+
+private fun trailY(phase: Float): Float = trailAt(TRAIL_Y, phase)
