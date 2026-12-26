@@ -14,8 +14,8 @@ android {
         applicationId = "com.frostfall.snow"
         minSdk = 26
         targetSdk = 36
-        versionCode = 134
-        versionName = "2.5.13"
+        versionCode = 135
+        versionName = "2.5.14"
         resourceConfigurations += listOf("zh", "en")
 
         // 编译时间与更新源：时间按发布日固定，不随每次构建变动。

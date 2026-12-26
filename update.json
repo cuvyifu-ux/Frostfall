@@ -1,9 +1,9 @@
 {
-  "versionCode": 134,
-  "versionName": "2.5.13",
-  "apkUrl": "https://github.com/cuvyifu-ux/Frostfall/releases/download/v2.5.13/Frostfall-2.5.13-debug.apk",
-  "sha256": "a1cdda8a8150cffcd9a30a6c44480caddc902881239c050c9f013bd2c5b0eb6c",
-  "size": 14223754,
-  "notes": "修复预测返回连续打断与返回迟钝；主题设置页恢复竖向滚动。",
+  "versionCode": 135,
+  "versionName": "2.5.14",
+  "apkUrl": "https://github.com/cuvyifu-ux/Frostfall/releases/download/v2.5.14/Frostfall-2.5.14-debug.apk",
+  "sha256": "67b4c1ff7a79356737dd498c08926907d58632b468569aa18761bb769bc758b2",
+  "size": 14223758,
+  "notes": "连续打断返回后进主题页不再卡顿；主题预览延后一帧挂载。",
   "publishedAt": "2026-11-22"
 }

@@ -1154,6 +1154,8 @@ private fun AppShell(
     var skipExit by remember { mutableStateOf(false) }
     // 从第三层退回扩展菜单的那一帧：扩展页不要跟着吃上一次手势的位移，否则会露出下面一帧主页。
     var returningFromThird by remember { mutableStateOf(false) }
+    // 二级页刚进场：这一小段时间里任何手势残留都不参与绘制，进场第一帧永远是原位满屏。
+    var pageEntering by remember { mutableStateOf(false) }
     /*
      * 底栏显隐：目标值只有一个布尔，视觉值交给 animateFloatAsState 自己去追。
      * 以前用 Animatable + barMounted 两个手写状态，快速连点 / 连续打断时两个协程会互相抢，
@@ -1334,11 +1336,12 @@ private fun AppShell(
             var completed = false
             /*
              * 预测返回的手势很容易连着来：松手后收尾动画还没走完，用户又往回拉一把。
-             * 上一次的“往右滑出”要在这里立刻作废，否则这一把拉的是已经出屏的页面——
-             * 手指在动、画面不动，松手后旧的那次撤页还会照常把页面撤掉，
-             * 看起来就是连续被打断、返回很迟钝。
+             * 这一次手势先领一个代号，上一把的收尾（动画、复位、撤页）全部作废，
+             * 否则旧的收尾会把 gesturing 改回 false、把 backWindow 写回旧值，
+             * 手指还在动、画面却停在旧位置——就是“持续打断就出问题”的来源。
              */
-            backToken++
+            val myToken = ++backToken
+            pageEntering = false
             backExit.snapTo(0f)
             backWindow.snapTo(0f)
             backAlpha.snapTo(1f)
@@ -1396,11 +1399,13 @@ private fun AppShell(
              * 后面的 gesturing = false 和散雾全都跑不到，标题就一直糊在主题页上。
              */
             val commit = completed || pulled >= 0.5f
-            val myToken = backToken
             val frozenPull = backPull
             val frozenBlur = gestureBlur
 
             scope.launch {
+                // 已经被后来的手势接替：位移与收尾都归新那一把，这里整段跳过，
+                // 不能再去写 gesturing / backWindow，否则会把正在跟手的那一页定住。
+                if (backToken != myToken) return@launch
                 // 先把跟手值交给动画值，再摘掉 gesturing：顺序反了会露出一帧旧位置，
                 // 就是“松手后先顿一下才收”的来源。
                 backWindow.snapTo(frozenPull)
@@ -1509,6 +1514,7 @@ private fun AppShell(
         if (entering) {
             // 作废上一条还没走完的收尾协程。
             backToken++
+            pageEntering = true
             // 上一次收起的余值在这里清掉；这时这一页还没画出来，看不到跳变。
             skipExit = false
             gesturing = false
@@ -1516,6 +1522,9 @@ private fun AppShell(
             backExit.snapTo(0f)
             backWindow.snapTo(0f)
             backAlpha.snapTo(1f)
+            // 入场动画 300ms，多留一点余量再解锁。
+            delay(340)
+            pageEntering = false
         }
     }
 
@@ -1839,10 +1848,12 @@ private fun AppShell(
          */
         // 二级页（主题 / 扩展功能）共用一套手势位移。
         val backPageLayer = Modifier.graphicsLayer {
-            val p = (if (gesturing) backPull else backWindow.value).coerceIn(0f, 1f)
+            // 刚进场时一律按原位画：上一次被打断留下的位移/缩小不参与这一帧。
+            val p = if (pageEntering) 0f else
+                (if (gesturing) backPull else backWindow.value).coerceIn(0f, 1f)
             // 松手后的收尾进度，固定往右收。
-            val e = backExit.value.coerceIn(0f, 1f)
-            alpha = backAlpha.value
+            val e = if (pageEntering) 0f else backExit.value.coerceIn(0f, 1f)
+            alpha = if (pageEntering) 1f else backAlpha.value
             if (backStyle == 2) {
                 // 窗口预测：随手势缩小 + 往右下收，露出下面那页。
                 val scale = (1f - (1f - backScale) * p) * (1f - 0.08f * e)
@@ -3387,8 +3398,9 @@ private fun ThemePage(
         item {
             // 界面预览：等比缩小的界面示意图，随选项实时变化。
             // key(...) 保证任何一项变化都重建这棵子树，避免懒加载 item 复用旧内容。
-            key(floatingBar, glassBar, monetEnabled, titleBlur, background, systemBg) {
-                ThemePreviewCard(
+            // 注意不要带 systemBg：它是 340ms 的动画颜色，带上就会每帧整棵重画。
+            key(floatingBar, glassBar, monetEnabled, titleBlur, background) {
+                ThemePreviewHost(
                     systemBg = systemBg,
                     floatingBar = floatingBar,
                     glassBar = glassBar,
@@ -3465,6 +3477,41 @@ private fun ThemePage(
                 SwitchRow("模糊", "标题收起时由淡出叠加虚化，底栏玻璃同样生效", titleBlur, onTitleBlurChange)
             }
         }
+    }
+}
+
+/**
+ * 预览的挂载点：两台设备加起来节点很多，放在点开的第一帧里组合会把进场动画顶住。
+ * 第一帧先只占位同样大小的一张卡（视觉上就是空白卡片），下一帧再真正画。
+ */
+@Composable
+private fun ThemePreviewHost(
+    systemBg: Color,
+    floatingBar: Boolean,
+    glassBar: Boolean,
+    background: AppBackground,
+    monetEnabled: Boolean,
+    titleBlur: Boolean,
+) {
+    var ready by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { withFrameNanos { }; ready = true }
+    if (ready) {
+        ThemePreviewCard(
+            systemBg = systemBg,
+            floatingBar = floatingBar,
+            glassBar = glassBar,
+            background = background,
+            monetEnabled = monetEnabled,
+            titleBlur = titleBlur,
+        )
+    } else {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(168.dp)
+                .clip(RoundedCornerShape(18.dp))
+                .background(MiuixTheme.colorScheme.surface),
+        )
     }
 }
 

@@ -543,6 +543,14 @@ data class ChangelogEntry(
 object Changelog {
     val entries = listOf(
         ChangelogEntry(
+            "2.5.14",
+            "2026-11-22",
+            listOf(
+                "连续打断返回手势后，再进主题页不再卡顿、位置也不会留在中途",
+                "主题页预览延后一帧挂载，进场动画不再等它",
+            ),
+        ),
+        ChangelogEntry(
             "2.5.13",
             "2026-11-22",
             listOf(
