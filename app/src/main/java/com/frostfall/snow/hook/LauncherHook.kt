@@ -43,10 +43,16 @@ object LauncherHook {
             val locked = runCatching { keyguardManager?.isKeyguardLocked == true }
                 .getOrDefault(false)
             if (snow != null) {
-                // 只按“锁屏 + 桌面是否 resumed”收起。窗口焦点在退出应用的一瞬间
-                // 会短暂丢失，继续用焦点判断会把刚显示的雪层又藏掉，形成“亮一下、
-                // 空一下、再亮”；而桌面 onPause 是明确状态，不会误判。
-                snow.visibility = if (!locked && homeResumed) View.VISIBLE else View.INVISIBLE
+                /*
+                 * 只按“锁屏 + 桌面是否 resumed”收起。窗口焦点在退出应用的一瞬间
+                 * 会短暂丢失，继续用焦点判断会把刚显示的雪层又藏掉，形成“亮一下、
+                 * 空一下、再亮”；而桌面 onPause 是明确状态，不会误判。
+                 *
+                 * 收起用 alpha + 暂停，不用 INVISIBLE：解锁走到桌面是系统的窗口切换，
+                 * 切之前改可见性会让 decor 在切换那一帧重排重绘，正好卡在动画上。
+                 * 保持 VISIBLE、只把 alpha 归零，雪层一直在那儿，切换过来就是接着飘。
+                 */
+                setShown(snow, !locked && homeResumed)
             }
             handler.postDelayed(this, 120L)
         }
@@ -72,7 +78,7 @@ object LauncherHook {
                         }.getOrDefault(false)
                         // 只负责“拿到焦点就立刻显示”；不在这里隐藏，
                         // 否则退出应用的过渡期会先亮后灭，等下一次轮询才恢复。
-                        if (hasFocus && !locked) snow.visibility = View.VISIBLE
+                        if (hasFocus && !locked) setShown(snow, true)
                     }
                 }
             })
@@ -81,7 +87,9 @@ object LauncherHook {
                     val activity = param.thisObject as? Activity ?: return
                     runCatching {
                         if (isHomeActivity(activity)) homeResumed = false
-                        (activity.window?.decorView?.findViewWithTag<SnowView>(TAG))?.visibility = View.INVISIBLE
+                        (activity.window?.decorView?.findViewWithTag<SnowView>(TAG))?.let {
+                            setShown(it, false)
+                        }
                     }
                 }
             })
@@ -113,7 +121,7 @@ object LauncherHook {
         }.getOrDefault(false)
         val existing = decor.findViewWithTag<SnowView>(TAG)
         if (existing != null) {
-            existing.visibility = if (locked) View.INVISIBLE else View.VISIBLE
+            setShown(existing, !locked)
             startKeyguardGate(activity, decor)
             return
         }
@@ -127,8 +135,20 @@ object LauncherHook {
         decor.addView(snow, 0)
         // 不再对桌面 Window 调 setFrameRate：那会把整个启动器窗口锁到 90/120Hz，
         // 静态图标与壁纸也被迫持续合成，是桌面卡顿的主要来源。雪花层自己按 60fps 上限跑。
-        if (locked) snow.visibility = View.INVISIBLE
+        setShown(snow, !locked)
         startKeyguardGate(activity, decor)
+    }
+
+    /** 露出/收起桌面雪：不动可见性，只切 alpha 与推进开关。 */
+    private fun setShown(snow: SnowView, shown: Boolean) {
+        if (snow.visibility != View.VISIBLE) snow.visibility = View.VISIBLE
+        if (shown) {
+            snow.setPaused(false)
+            if (snow.alpha != 1f) snow.alpha = 1f
+        } else {
+            snow.setPaused(true)
+            if (snow.alpha != 0f) snow.alpha = 0f
+        }
     }
 
     private fun startKeyguardGate(activity: Activity, decor: ViewGroup) {

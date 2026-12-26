@@ -27,6 +27,10 @@ object SystemUiHook {
     private const val STATE_KEYGUARD = 1
     private const val STATE_SHADE_LOCKED = 2
 
+    // 门控轮询间隔：锁屏常显，慢一点就够；展开通知面板时才需要看得勤。
+    private const val GATE_LOCKED_MS = 200L
+    private const val GATE_SHADE_MS = 120L
+
     private val handler = Handler(Looper.getMainLooper())
     private var gateRoot: ViewGroup? = null
     private var fullSnow: SnowView? = null
@@ -54,10 +58,19 @@ object SystemUiHook {
             ModuleHeartbeat.report(root.context)
             val snow = fullSnow
             if (snow == null || !snow.isAttachedToWindow) {
-                if (snow == null || snow.parent == null) stopGate() else handler.postDelayed(this, 80L)
+                if (snow == null || snow.parent == null) stopGate() else handler.postDelayed(this, GATE_LOCKED_MS)
                 return
             }
             val locked = isLocked(root.context)
+            if (locked) {
+                /*
+                 * 锁屏常显，不需要每轮都去面板里翻反射、算可见区域：
+                 * 以前 80ms 一轮，解锁那一两秒里正好和系统的解锁动画抢主线程。
+                 */
+                setVisible(snow, true)
+                handler.postDelayed(this, GATE_LOCKED_MS)
+                return
+            }
             val expanded = shadeExpanded(root)
             val panel = findPanelView(root)
             // 状态字段在 HyperOS 上经常读不到或被同名方法盖掉，
@@ -65,23 +78,24 @@ object SystemUiHook {
             // 光看面板“可见”不够：heads-up 时面板也可能铺满可见区域，
             // 必须同时确认它真的处于展开状态。
             val panelOpen = panel != null && panelShownEnough(panel) && expanded == true
+            // 面板雪只在面板真的展开时才挂：解锁动画期间不再顺手创建第二个整屏动画层，
+            // 解码素材、注册监听都在那一刻一起发生，就是解锁卡顿的一大来源。
+            if (panelOpen && panelSnow == null) attachPanel(root)
             // 锁屏常显；解锁后只有通知面板真正展开才显示。
             // 通知 heads-up 不算展开，所以不会把整屏雪带出来。
-            val fullShow = locked || (panelSnow == null && panelOpen)
-            val fullTarget = if (fullShow) View.VISIBLE else View.INVISIBLE
-            if (snow.visibility != fullTarget) {
-                snow.visibility = fullTarget
-                XposedBridge.log("Frostfall: gate full=$fullShow locked=$locked panelOpen=$panelOpen expanded=$expanded")
-            }
-            // 通知面板层：面板自身可见时挂在上面的雪自然只在面板展开时露出来。
-            if (panelSnow == null) attachPanel(root)
+            setVisible(snow, panelSnow == null && panelOpen)
             panelSnow?.let { ps ->
-                val visible = !locked && panelOpen && ps.parent != null
+                val visible = panelOpen && ps.parent != null
                 val target = if (visible) View.VISIBLE else View.INVISIBLE
                 if (ps.visibility != target) ps.visibility = target
             }
-            handler.postDelayed(this, 80L)
+            handler.postDelayed(this, GATE_SHADE_MS)
         }
+    }
+
+    private fun setVisible(snow: View, visible: Boolean) {
+        val target = if (visible) View.VISIBLE else View.INVISIBLE
+        if (snow.visibility != target) snow.visibility = target
     }
 
     fun install(lpparam: XC_LoadPackage.LoadPackageParam) {
@@ -160,6 +174,9 @@ object SystemUiHook {
                     override fun afterHookedMethod(param: MethodHookParam) {
                         val state = param.args.getOrNull(0) as? Int ?: return
                         statusBarState = state
+                        // 解锁一开始就把雪停掉，不等下一轮门控（最多晚 200ms，
+                        // 正好整段压在解锁动画上）。
+                        if (state == 0) stopSnowNow()
                         XposedBridge.log("Frostfall: SystemUI state=$state")
                     }
                 })
@@ -178,6 +195,12 @@ object SystemUiHook {
 
     private fun isLocked(context: Context): Boolean {
         val state = statusBarState
+        /*
+         * 状态控制器报 0（SHADE）就是已经解锁了。
+         * 解锁动画那一两秒里 KeyguardManager 往往还报 locked，
+         * 只看它会把雪又拉回屏幕上，正压在系统的解锁动画上。
+         */
+        if (state == 0) return false
         val stateLocked = state == STATE_KEYGUARD || state == STATE_SHADE_LOCKED
         val keyguardLocked = runCatching {
             val km = context.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
@@ -199,7 +222,6 @@ object SystemUiHook {
         if (full == null) {
             if (name.contains("StatusBarWindowView")) {
                 XposedBridge.log("Frostfall: no full shade container under StatusBarWindowView")
-                logTree(group, 0)
             }
             return
         }
@@ -210,7 +232,6 @@ object SystemUiHook {
         if (fullSnow != null && fullSnow?.parent === group) {
             fullSnow?.bringToFront()
             gateRoot = group
-            attachPanel(group)
             startGate()
             return
         }
@@ -244,7 +265,6 @@ object SystemUiHook {
             "Frostfall: attach FULL ${group.javaClass.name} ${group.width}x${group.height} " +
                 "locked=$locked expanded=$expanded visible=${snow.visibility}",
         )
-        logTree(group, 0)
         startGate()
     }
 
@@ -289,6 +309,14 @@ object SystemUiHook {
         panelParent = null
     }
 
+    /** 解锁开始那一刻立刻停雪：可见性一变，View 自己就会停掉 Choreographer 循环。 */
+    private fun stopSnowNow() {
+        fullSnow?.let { setVisible(it, false) }
+        panelSnow?.let { setVisible(it, false) }
+        handler.removeCallbacks(gate)
+        handler.post(gate)
+    }
+
     private fun startGate() {
         handler.removeCallbacks(gate)
         handler.post(gate)
@@ -323,18 +351,6 @@ object SystemUiHook {
             findLargeChild(child)?.let { return it }
         }
         return null
-    }
-
-    private fun logTree(view: View, depth: Int) {
-        if (depth > 5) return
-        XposedBridge.log(
-            "Frostfall: tree ".repeat(1) +
-                "  ".repeat(depth) +
-                "${view.javaClass.name} ${view.width}x${view.height} id=${view.id}",
-        )
-        if (view is ViewGroup) {
-            for (i in 0 until view.childCount) logTree(view.getChildAt(i), depth + 1)
-        }
     }
 
     /** 返回 true/false 表示读到了面板状态；null 表示 ROM 字段不认识，按收起处理。 */

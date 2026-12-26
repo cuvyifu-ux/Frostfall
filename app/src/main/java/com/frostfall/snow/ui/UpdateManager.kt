@@ -543,6 +543,16 @@ data class ChangelogEntry(
 object Changelog {
     val entries = listOf(
         ChangelogEntry(
+            "2.5.15",
+            "2026-11-22",
+            listOf(
+                "解锁时立刻停掉飘雪，不再压在解锁动画上抢帧",
+                "桌面雪层解锁时不再改可见性，改用 alpha 接管，切卡片不再重排",
+                "锁屏门控降频、面板雪改为展开时才挂载",
+                "模糊档位改为素材加载后预生成，落到底部不再掉帧",
+            ),
+        ),
+        ChangelogEntry(
             "2.5.14",
             "2026-11-22",
             listOf(

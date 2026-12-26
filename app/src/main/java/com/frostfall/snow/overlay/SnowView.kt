@@ -84,6 +84,8 @@ class SnowView(
     }
     private val dst = RectF()
     private val blurCache = HashMap<Bitmap, MutableMap<Int, Bitmap>>()
+    // 模糊版本的代号：换素材时旧的后台预热结果必须丢掉，不能塞进新缓存。
+    private var bitmapGeneration = 0
 
     private var config: SnowConfig = SnowConfig.DEFAULT
     private var bitmaps: List<Bitmap> = emptyList()
@@ -91,6 +93,8 @@ class SnowView(
     private var bitmapReload: Runnable? = null
 
     private var running = false
+    // 暂停推进但仍然显示：解锁切到桌面那一段用得上，不动可见性就不会触发窗口重排。
+    private var paused = false
     private var lastFrameNanos = 0L
     private var lastDrawNanos = 0L
     private var frameAccumulator = 0L
@@ -170,6 +174,13 @@ class SnowView(
     }
 
     fun currentConfig(): SnowConfig = config
+
+    /** 只停推进，不改可见性：粒子留在原地，恢复时从这一帧接着走。 */
+    fun setPaused(value: Boolean) {
+        if (paused == value) return
+        paused = value
+        updateLoop()
+    }
 
     private fun sceneEnabled(): Boolean = when (scene) {
         SnowScene.PREVIEW -> true
@@ -315,6 +326,7 @@ class SnowView(
                             }.getOrDefault(emptyList())
                         }
                         flakeBitmapsChanged(oldCount)
+                        prewarmBlurVariants()
                         updateLoop()
                         invalidate()
                     }
@@ -480,8 +492,9 @@ class SnowView(
     }
 
     private fun updateLoop() {
-        val shouldRun = isAttachedToWindow && isShown && visibility == VISIBLE && windowVisibility == VISIBLE &&
-            config.enabled && sceneEnabled() && config.count > 0 && bitmaps.isNotEmpty()
+        val shouldRun = !paused && isAttachedToWindow && isShown && visibility == VISIBLE &&
+            windowVisibility == VISIBLE && config.enabled && sceneEnabled() &&
+            config.count > 0 && bitmaps.isNotEmpty()
         if (shouldRun && !running) startLoop() else if (!shouldRun && running) stopLoop()
     }
 
@@ -507,9 +520,17 @@ class SnowView(
                 if (delta in 1..(1_000_000_000L / 15)) frameAccumulator += delta
             }
             lastFrameNanos = frameTimeNanos
-            // 桌面层和启动器共用同一个窗口，帧率过高会让图标、壁纸一起高频合成；
-            // 桌面单独封顶 60fps，锁屏/预览仍按用户设置跑。
-            val targetFps = if (scene == SnowScene.HOME) config.fps.coerceAtMost(60) else config.fps
+            // 桌面层和启动器共用同一个窗口，帧率过高会让图标、壁纸一起高频合成。
+            // 锁屏封顶到屏幕刷新率：解锁动画期间系统自己满帧合成，
+            // 雪再往 60 以上堆只会跟它抢 GPU。
+            val targetFps = when (scene) {
+                SnowScene.HOME -> config.fps.coerceAtMost(60)
+                SnowScene.LOCK -> {
+                    val refresh = runCatching { display?.refreshRate ?: 60f }.getOrDefault(60f)
+                    config.fps.coerceAtMost(refresh.toInt().coerceIn(60, 240))
+                }
+                else -> config.fps
+            }
             val interval = 1_000_000_000L / targetFps.coerceIn(30, 240)
             if (frameAccumulator >= interval - 500_000L) {
                 val dt = if (lastDrawNanos == 0L) 0.016f
@@ -689,23 +710,61 @@ class SnowView(
      * 比 BlurMaskFilter 稳，硬件加速下也能真的糊掉画面内容；按等级缓存，不每帧生成。
      */
     private fun blurredVariant(src: Bitmap, level: Int): Bitmap {
+        val variants = blurCache.getOrPut(src) { HashMap() }
+        variants[level]?.let { if (!it.isRecycled) return it }
+        val out = makeVariant(src, level)
+        variants[level] = out
+        return out
+    }
+
+    private fun makeVariant(src: Bitmap, level: Int): Bitmap {
         val factor = when (level) {
             1 -> 2
             2 -> 4
             else -> 8
         }
-        val variants = blurCache.getOrPut(src) { HashMap() }
-        variants[level]?.let { if (!it.isRecycled) return it }
         val sw = max(1, src.width / factor)
         val sh = max(1, src.height / factor)
         val small = Bitmap.createScaledBitmap(src, sw, sh, true)
         val out = Bitmap.createScaledBitmap(small, src.width, src.height, true)
         if (small !== out) small.recycle()
-        variants[level] = out
         return out
     }
 
+    /**
+     * 素材一加载完就在后台把三档模糊版本做出来。
+     * 以前是雪片第一次落到渐隐区时在 onDraw 里现做，两次缩放就在主线程上，
+     * 表现是刚落到底部就掉一帧——解锁那一下尤其明显。
+     */
+    private fun prewarmBlurVariants() {
+        val snapshot = bitmaps
+        if (snapshot.isEmpty()) return
+        val gen = bitmapGeneration
+        runCatching {
+            executor.execute {
+                val built = ArrayList<Pair<Bitmap, MutableMap<Int, Bitmap>>>(snapshot.size)
+                snapshot.forEach { src ->
+                    val m = HashMap<Int, Bitmap>(4)
+                    for (level in 1..3) {
+                        runCatching { m[level] = makeVariant(src, level) }
+                    }
+                    built.add(src to m)
+                }
+                mainHandler.post {
+                    if (gen != bitmapGeneration) {
+                        built.forEach { (_, m) ->
+                            m.values.forEach { b -> if (!b.isRecycled) b.recycle() }
+                        }
+                        return@post
+                    }
+                    built.forEach { (src, m) -> blurCache[src] = m }
+                }
+            }
+        }
+    }
+
     private fun clearBlurCache() {
+        bitmapGeneration++
         blurCache.values.forEach { variants ->
             variants.values.forEach { bmp ->
                 if (!bmp.isRecycled) bmp.recycle()

@@ -1,9 +1,9 @@
 {
-  "versionCode": 135,
-  "versionName": "2.5.14",
-  "apkUrl": "https://github.com/cuvyifu-ux/Frostfall/releases/download/v2.5.14/Frostfall-2.5.14-debug.apk",
-  "sha256": "67b4c1ff7a79356737dd498c08926907d58632b468569aa18761bb769bc758b2",
-  "size": 14223758,
-  "notes": "连续打断返回后进主题页不再卡顿；主题预览延后一帧挂载。",
+  "versionCode": 136,
+  "versionName": "2.5.15",
+  "apkUrl": "https://github.com/cuvyifu-ux/Frostfall/releases/download/v2.5.15/Frostfall-2.5.15-debug.apk",
+  "sha256": "e7d46b3688f3136d0ba8d79ced7d052bc546456154a0a757f8c7622966d0fbcf",
+  "size": 14822891,
+  "notes": "解锁时立刻停雪、桌面层改用 alpha 接管、面板雪懒挂载、模糊档位预生成。",
   "publishedAt": "2026-11-22"
 }
