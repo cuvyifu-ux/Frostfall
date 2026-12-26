@@ -1332,6 +1332,19 @@ private fun AppShell(
         PredictiveBackHandler(enabled = true) { progress ->
             var pulled = 0f
             var completed = false
+            /*
+             * 预测返回的手势很容易连着来：松手后收尾动画还没走完，用户又往回拉一把。
+             * 上一次的“往右滑出”要在这里立刻作废，否则这一把拉的是已经出屏的页面——
+             * 手指在动、画面不动，松手后旧的那次撤页还会照常把页面撤掉，
+             * 看起来就是连续被打断、返回很迟钝。
+             */
+            backToken++
+            backExit.snapTo(0f)
+            backWindow.snapTo(0f)
+            backAlpha.snapTo(1f)
+            backPull = 0f
+            skipExit = false
+            returningFromThird = false
             gesturing = true
             lastMoveAt = SystemClock.elapsedRealtime()
             var lastPull = 0f
@@ -1406,9 +1419,14 @@ private fun AppShell(
                         switchBlur.animateTo(1f, tween(durationMillis = 90, easing = blurInEasing))
                     }
                     launch {
+                        // 收尾时长按剩下的距离走：拖得多收得快，拖得少也不会硬等 240ms。
                         backExit.animateTo(
                             1f,
-                            tween(durationMillis = 240, easing = FastOutSlowInEasing),
+                            tween(
+                                durationMillis = (180 + 120 * (1f - frozenPull.coerceIn(0f, 1f)))
+                                    .roundToInt(),
+                                easing = FastOutSlowInEasing,
+                            ),
                         )
                         /*
                          * 收尾期间用户又进来一次（代号变了）：这次退出作废，
@@ -3343,12 +3361,13 @@ private fun ThemePage(
     scaffoldPadding: PaddingValues,
     scrollBehavior: ScrollBehavior,
 ) {
-    // 主题页竖向不滚动：上下拖动不移动内容，也不带动顶栏折叠。
+    // 主题页可以竖向滚动：条目已经超过一屏，不能滚就翻不到底。
+    // 滚动仍然走顶层那一套 scrollBehavior，顶栏照常跟着折叠。
     LazyColumn(
         modifier = modifier
             .fillMaxSize()
-            .background(systemBg),
-        userScrollEnabled = false,
+            .background(systemBg)
+            .nestedScroll(scrollBehavior.nestedScrollConnection),
         contentPadding = PaddingValues(
             start = 16.dp,
             end = 16.dp,
