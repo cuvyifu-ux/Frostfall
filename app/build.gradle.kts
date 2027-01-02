@@ -15,12 +15,12 @@ android {
         applicationId = "com.frostfall.snow"
         minSdk = 26
         targetSdk = 36
-        versionCode = 140
-        versionName = "2.7.1"
+        versionCode = 141
+        versionName = "2.8.0"
         resourceConfigurations += listOf("zh", "en")
 
         // 编译时间与更新源：时间按发布日固定，不随每次构建变动。
-        buildConfigField("String", "BUILD_TIME", "\"2026-11-22\"")
+        buildConfigField("String", "BUILD_TIME", "\"2027-01-02\"")
         buildConfigField(
             "String",
             "UPDATE_URL",

@@ -1,9 +1,9 @@
 {
-  "versionCode": 140,
-  "versionName": "2.7.1",
-  "apkUrl": "https://github.com/cuvyifu-ux/Frostfall/releases/download/v2.7.1/Frostfall-2.7.1-debug.apk",
-  "sha256": "1519692b08180a6d0f06cb544c7f25b683178aff784dd058717e24c30889dd62",
+  "versionCode": 141,
+  "versionName": "2.8.0",
+  "apkUrl": "https://github.com/cuvyifu-ux/Frostfall/releases/download/v2.8.0/Frostfall-2.8.0-debug.apk",
+  "sha256": "02d5045334f705c29c983254cd1c927eab597ed7b5fd954cfd670dd7c59412ff",
   "size": 14980724,
-  "notes": "系统名称统一为 OrangeOS。",
+  "notes": "关于页新增问题反馈与进入即检测更新。",
   "publishedAt": "2027-01-02"
 }

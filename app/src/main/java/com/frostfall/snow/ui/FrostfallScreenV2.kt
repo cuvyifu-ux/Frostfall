@@ -4096,6 +4096,24 @@ private fun SettingsPage(
 
 }
 
+/** 关于页进来自动做的一次远端检查，只用于回填一行文案。 */
+private sealed interface RemoteCheck {
+    data object Checking : RemoteCheck
+
+    data class Available(val version: String) : RemoteCheck
+
+    data class Latest(val version: String) : RemoteCheck
+
+    data class Failed(val message: String) : RemoteCheck
+}
+
+private fun RemoteCheck.summary(): String = when (this) {
+    RemoteCheck.Checking -> "正在检测 GitHub 上的新版本"
+    is RemoteCheck.Available -> "发现新版本 v$version，点击查看更新内容"
+    is RemoteCheck.Latest -> "已是最新 · 远端 v$version"
+    is RemoteCheck.Failed -> "检查失败：$message（点击重试）"
+}
+
 @Composable
 private fun AboutPage(
     device: DeviceSnapshot,
@@ -4111,6 +4129,19 @@ private fun AboutPage(
     var versionTaps by remember { mutableIntStateOf(0) }
     var lastTapAt by remember { mutableLongStateOf(0L) }
     var showAgreement by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    /*
+     * 进关于页就在后台打一次 GitHub 的 releases/latest：
+     * 不阻塞首帧，结果直接回填到「检查更新」那一行，用户不用先点进去才知道有没有新版。
+     */
+    var checkState by remember { mutableStateOf<RemoteCheck>(RemoteCheck.Checking) }
+    LaunchedEffect(Unit) {
+        checkState = when (val result = UpdateManager.check(context, UpdateManager.MANIFEST_URL)) {
+            is UpdateResult.Available -> RemoteCheck.Available(result.info.versionName)
+            is UpdateResult.Latest -> RemoteCheck.Latest(result.remoteVersion)
+            is UpdateResult.Failed -> RemoteCheck.Failed(result.message)
+        }
+    }
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
@@ -4196,6 +4227,22 @@ private fun AboutPage(
                 cornerRadius = 20.dp,
             ) {
                 BasicComponent(
+                    title = "问题反馈",
+                    summary = "虚拟邮箱 ${FeedbackMailer.mailbox(context)} · 自动附带设备与模块信息",
+                    onClick = { FeedbackMailer.send(context) },
+                    endActions = {
+                        Text("›", fontSize = 18.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+                    },
+                )
+            }
+        }
+        item {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                insideMargin = PaddingValues(0.dp),
+                cornerRadius = 20.dp,
+            ) {
+                BasicComponent(
                     title = "开源页",
                     summary = "项目主页、问题反馈、协议与更新日志",
                     onClick = onOpenSource,
@@ -4229,7 +4276,7 @@ private fun AboutPage(
             ) {
                 BasicComponent(
                     title = "检查更新",
-                    summary = "从更新源读取最新版本，可直接下载安装",
+                    summary = checkState.summary(),
                     onClick = { onOpenUpdate(true) },
                     endActions = {
                         Text("›", fontSize = 18.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)

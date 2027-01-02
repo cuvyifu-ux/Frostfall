@@ -543,6 +543,14 @@ data class ChangelogEntry(
 object Changelog {
     val entries = listOf(
         ChangelogEntry(
+            "2.8.0",
+            "2027-01-02",
+            listOf(
+                "关于页新增问题反馈：自动生成虚拟邮箱，一键带环境信息发出去",
+                "进入关于页即检测 GitHub 上的新版本，结果直接显示在检查更新一行",
+            ),
+        ),
+        ChangelogEntry(
             "2.7.1",
             "2027-01-02",
             listOf("系统名称统一为 OrangeOS"),
