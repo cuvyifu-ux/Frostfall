@@ -1,9 +1,9 @@
 {
-  "versionCode": 139,
-  "versionName": "2.7.0",
-  "apkUrl": "https://github.com/cuvyifu-ux/Frostfall/releases/download/v2.7.0/Frostfall-2.7.0-debug.apk",
-  "sha256": "eb35e19cd94da9644d45a668742a8359e7eae5b9c46a8aa01ea23818f76d3e9a",
+  "versionCode": 140,
+  "versionName": "2.7.1",
+  "apkUrl": "https://github.com/cuvyifu-ux/Frostfall/releases/download/v2.7.1/Frostfall-2.7.1-debug.apk",
+  "sha256": "1519692b08180a6d0f06cb544c7f25b683178aff784dd058717e24c30889dd62",
   "size": 14980724,
-  "notes": "适配橘子 OS / OriginOS：接入 vivo 桌面包名、重启与模块作用域；保留原有箭头与关闭图标样式。",
+  "notes": "系统名称统一为 OrangeOS。",
   "publishedAt": "2027-01-02"
 }

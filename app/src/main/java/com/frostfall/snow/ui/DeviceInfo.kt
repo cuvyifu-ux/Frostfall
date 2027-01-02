@@ -13,7 +13,7 @@ enum class DeviceUi(
 ) {
     HYPEROS("HyperOS", "小米 / Redmi", true),
     COLOROS("ColorOS", "一加 / OPPO", true),
-    ORANGEOS("橘子 OS", "vivo / iQOO · OriginOS", true),
+    ORANGEOS("OrangeOS", "vivo / iQOO · OriginOS", true),
 }
 
 data class DeviceSnapshot(

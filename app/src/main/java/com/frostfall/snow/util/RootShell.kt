@@ -28,7 +28,7 @@ object RootShell {
     /**
      * 真正杀死桌面进程，而不是只发一个 HOME Intent 把自己送回桌面。
      * HyperOS / MIUI 的桌面通常叫 com.miui.home；
-     * 橘子 OS / OriginOS 的桌面通常叫 com.bbk.launcher2；
+     * OrangeOS / OriginOS（vivo）的桌面通常叫 com.bbk.launcher2；
      * 新版 vivo 也可能使用 com.android.launcher3。
      * 同时兜底 AOSP 启动器。
      */

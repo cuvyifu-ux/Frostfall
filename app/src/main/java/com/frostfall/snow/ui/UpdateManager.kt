@@ -543,10 +543,15 @@ data class ChangelogEntry(
 object Changelog {
     val entries = listOf(
         ChangelogEntry(
+            "2.7.1",
+            "2027-01-02",
+            listOf("系统名称统一为 OrangeOS"),
+        ),
+        ChangelogEntry(
             "2.7.0",
             "2027-01-02",
             listOf(
-                "适配橘子 OS / OriginOS：接入 vivo 桌面包名、重启与模块作用域",
+                "适配 OrangeOS / OriginOS：接入 vivo 桌面包名、重启与模块作用域",
                 "保留原有箭头、关闭等图标的视觉样式",
             ),
         ),

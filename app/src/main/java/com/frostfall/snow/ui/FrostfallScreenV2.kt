@@ -653,7 +653,7 @@ private fun FeatureIntroScreen(onNext: () -> Unit, onBack: () -> Unit) {
         OnboardFeature("锁屏与桌面双层", "锁屏覆盖在最上层，桌面藏在图标之下。", 0, shown)
         OnboardFeature("自己的雪花素材", "内置雪晶与自定义图片随机混用，可调圆角。", 1, shown)
         OnboardFeature("跟着手机倾斜", "每片独立自转、斜切与完整翻面。", 2, shown)
-        OnboardFeature("按系统适配", "HyperOS、ColorOS、橘子 OS 已适配。", 3, shown)
+        OnboardFeature("按系统适配", "HyperOS、ColorOS、OrangeOS 已适配。", 3, shown)
         OnboardFeature("重写的 Miuix 界面", "设置、关于与下拉全部换成 Miuix 原生组件，配液态玻璃底栏。", 4, shown)
         Spacer(Modifier.weight(1f))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -4977,7 +4977,7 @@ private fun OrangeNotice(show: Boolean, onDismiss: () -> Unit) {
         show = show,
         onDismissRequest = onDismiss,
         title = "当前功能暂不可用",
-        summary = "当前功能仅支持 HyperOS、ColorOS 与橘子 OS，\n请切换系统后再次尝试。",
+        summary = "当前功能仅支持 HyperOS、ColorOS 与 OrangeOS，\n请切换系统后再次尝试。",
     ) {
         TextButton(
             text = "知道了",
