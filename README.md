@@ -56,6 +56,7 @@
 2. 作用域勾选：
    - `com.android.systemui`（锁屏）
    - `com.miui.home`（HyperOS / MIUI 桌面）
+   - `com.bbk.launcher2`（橘子 OS / OriginOS 桌面）
    - 其他 Launcher3 系桌面：`com.android.launcher3` / `com.android.launcher`
 3. 重启 SystemUI 或重启手机。之后打开模块调整参数即可实时下发，通常无需再重启。
 
@@ -99,7 +100,7 @@ app/src/main/java/com/frostfall/snow/
 
 ## 说明与边界
 
-- 仅测试于 HyperOS / MIUI 与 Launcher3 系桌面的通用类名；极个别 ROM 若更换锁屏根容器，需要补充类名，`WindowManagerGlobal` 兜底可覆盖大部分情况。
+- 已适配 HyperOS / MIUI、ColorOS、橘子 OS / OriginOS，锁屏仍走通用类名；极个别 ROM 若更换锁屏根容器，需要补充类名，`WindowManagerGlobal` 兜底可覆盖大部分情况。
 - 自定义图片按文件复制进模块私有目录并由 Provider 以文件描述符提供，卸载模块会一并清除。
 - “重启桌面 / SystemUI”依赖 root；没有 root 时按钮禁用，其余参数仍可实时生效。
 - 本项目未复制 Miuix、7KIMISU 等项目的代码；仅参考了它们“宿主进程重载后生效”的工程做法与 HyperOS 视觉规范。

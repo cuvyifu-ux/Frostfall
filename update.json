@@ -1,9 +1,9 @@
 {
-  "versionCode": 136,
-  "versionName": "2.5.15",
-  "apkUrl": "https://github.com/cuvyifu-ux/Frostfall/releases/download/v2.5.15/Frostfall-2.5.15-debug.apk",
-  "sha256": "e7d46b3688f3136d0ba8d79ced7d052bc546456154a0a757f8c7622966d0fbcf",
-  "size": 14822891,
-  "notes": "解锁时立刻停雪、桌面层改用 alpha 接管、面板雪懒挂载、模糊档位预生成。",
-  "publishedAt": "2026-11-22"
+  "versionCode": 139,
+  "versionName": "2.7.0",
+  "apkUrl": "https://github.com/cuvyifu-ux/Frostfall/releases/download/v2.7.0/Frostfall-2.7.0-debug.apk",
+  "sha256": "eb35e19cd94da9644d45a668742a8359e7eae5b9c46a8aa01ea23818f76d3e9a",
+  "size": 14980724,
+  "notes": "适配橘子 OS / OriginOS：接入 vivo 桌面包名、重启与模块作用域；保留原有箭头与关闭图标样式。",
+  "publishedAt": "2027-01-02"
 }

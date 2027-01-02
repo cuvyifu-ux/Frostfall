@@ -9,13 +9,14 @@ plugins {
 android {
     namespace = "com.frostfall.snow"
     compileSdk = 37
+    compileSdkMinor = 2
 
     defaultConfig {
         applicationId = "com.frostfall.snow"
         minSdk = 26
         targetSdk = 36
-        versionCode = 136
-        versionName = "2.5.15"
+        versionCode = 139
+        versionName = "2.7.0"
         resourceConfigurations += listOf("zh", "en")
 
         // 编译时间与更新源：时间按发布日固定，不随每次构建变动。
@@ -118,14 +119,14 @@ dependencies {
     // 经典 Xposed API，仅编译期使用；运行期由 LSPosed 提供
     compileOnly("de.robv.android.xposed:api:82")
 
-    implementation("top.yukonga.miuix.kmp:miuix-ui-android:0.9.4")
-    implementation("top.yukonga.miuix.kmp:miuix-icons-android:0.9.4")
-    implementation("top.yukonga.miuix.kmp:miuix-blur-android:0.9.4")
+    implementation("top.yukonga.miuix.kmp:miuix-ui-android:0.9.5-rc08")
+    implementation("top.yukonga.miuix.kmp:miuix-icons-symbol-android:0.9.5-rc08")
+    implementation("top.yukonga.miuix.kmp:miuix-blur-android:0.9.5-rc08")
 
-    implementation("androidx.activity:activity-compose:1.12.0")
-    implementation("androidx.compose.animation:animation:1.12.0")
-    implementation("androidx.compose.foundation:foundation:1.12.0")
-    implementation("androidx.compose.ui:ui:1.12.0")
-    implementation("androidx.core:core-ktx:1.17.0")
-    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.9.4")
+    implementation("androidx.activity:activity-compose:1.13.1")
+    implementation("androidx.compose.animation:animation:1.13.1")
+    implementation("androidx.compose.foundation:foundation:1.13.1")
+    implementation("androidx.compose.ui:ui:1.13.1")
+    implementation("androidx.core:core-ktx:1.20.0")
+    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.11.1")
 }

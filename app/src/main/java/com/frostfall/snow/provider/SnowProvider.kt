@@ -22,6 +22,7 @@ class SnowProvider : ContentProvider() {
     private val allowedPackages = setOf(
         "com.android.systemui",
         "com.miui.home",
+        "com.bbk.launcher2",
         "com.android.launcher3",
         "com.android.launcher",
     )

@@ -543,6 +543,31 @@ data class ChangelogEntry(
 object Changelog {
     val entries = listOf(
         ChangelogEntry(
+            "2.7.0",
+            "2027-01-02",
+            listOf(
+                "适配橘子 OS / OriginOS：接入 vivo 桌面包名、重启与模块作用域",
+                "保留原有箭头、关闭等图标的视觉样式",
+            ),
+        ),
+        ChangelogEntry(
+            "2.6.0",
+            "2026-11-22",
+            listOf(
+                "升级 Miuix 到 0.9.5：玻璃材质、边缘高光改用新的 material 描边",
+                "保留原有箭头、关闭等图标的视觉样式，仅适配新版运行时",
+                "编译工具链对齐新版：Kotlin 2.5、compileSdk 37.2",
+            ),
+        ),
+        ChangelogEntry(
+            "2.5.16",
+            "2026-11-22",
+            listOf(
+                "修复连续打断返回后再次进入页面时，进场动画可能被跳过的问题",
+                "返回收尾协程被取消时也会复位手势状态，避免页面停在硬切或中途位移",
+            ),
+        ),
+        ChangelogEntry(
             "2.5.15",
             "2026-11-22",
             listOf(

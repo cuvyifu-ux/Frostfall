@@ -130,12 +130,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.core.view.WindowCompat
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
-import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Close2
-import top.yukonga.miuix.kmp.icon.basic.ArrowRight
-import top.yukonga.miuix.kmp.icon.basic.Check
-import top.yukonga.miuix.kmp.icon.basic.ArrowUpDown
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
@@ -659,7 +653,7 @@ private fun FeatureIntroScreen(onNext: () -> Unit, onBack: () -> Unit) {
         OnboardFeature("锁屏与桌面双层", "锁屏覆盖在最上层，桌面藏在图标之下。", 0, shown)
         OnboardFeature("自己的雪花素材", "内置雪晶与自定义图片随机混用，可调圆角。", 1, shown)
         OnboardFeature("跟着手机倾斜", "每片独立自转、斜切与完整翻面。", 2, shown)
-        OnboardFeature("按系统适配", "HyperOS、ColorOS 已支持；OrangeOS 开发中。", 3, shown)
+        OnboardFeature("按系统适配", "HyperOS、ColorOS、橘子 OS 已适配。", 3, shown)
         OnboardFeature("重写的 Miuix 界面", "设置、关于与下拉全部换成 Miuix 原生组件，配液态玻璃底栏。", 4, shown)
         Spacer(Modifier.weight(1f))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1457,18 +1451,24 @@ private fun AppShell(
                          * 结果下次进场的第一帧还带着“已滑出屏幕”的位移，
                          * 看起来就是页面又自己从边上滑进来一次。
                          */
-                        withFrameNanos { }
-                        backExit.snapTo(0f)
-                        backPull = 0f
-                        backWindow.snapTo(0f)
-                        backAlpha.snapTo(1f)
-                        skipExit = false
-                        returningFromThird = false
-                        /*
-                         * 这里不能再 snapTo(0f)：撤页是下一帧才生效，
-                         * 当帧把位移/缩小抹平，就会闪出一帧“原位满屏”的主题页。
-                         * 余值留给下次打开时的复位逻辑处理。
-                         */
+                        try {
+                            withFrameNanos { }
+                            backExit.snapTo(0f)
+                            backPull = 0f
+                            backWindow.snapTo(0f)
+                            backAlpha.snapTo(1f)
+                            /*
+                             * 这里不能再 snapTo(0f)：撤页是下一帧才生效，
+                             * 当帧把位移/缩小抹平，就会闪出一帧“原位满屏”的主题页。
+                             * 余值留给下次打开时的复位逻辑处理。
+                             */
+                        } finally {
+                            // 即使协程在中途被取消（连续打断、页面重建），
+                            // 也不能让 skipExit / returningFromThird 留在 true，
+                            // 否则下一次进出场会变成无动画的硬切。
+                            skipExit = false
+                            returningFromThird = false
+                        }
                     }.invokeOnCompletion {
                         if (backToken != myToken) return@invokeOnCompletion
                         // 收完把余值抹平，下一次进来不可能继承到半缩状态。
@@ -1522,8 +1522,16 @@ private fun AppShell(
             backExit.snapTo(0f)
             backWindow.snapTo(0f)
             backAlpha.snapTo(1f)
-            // 入场动画 300ms，多留一点余量再解锁。
-            delay(340)
+            try {
+                // 入场动画 300ms，多留一点余量再解锁。
+                delay(340)
+            } finally {
+                // 连续快速进出会取消这个 effect；不能因为 delay 被取消就把
+                // pageEntering 永远留在 true，导致后续返回手势被强行归位。
+                pageEntering = false
+            }
+        } else {
+            // 退到主页 / 第三层退到菜单时，入场锁也不能残留。
             pageEntering = false
         }
     }
@@ -1649,8 +1657,8 @@ private fun AppShell(
                                 else -> subPage = 0
                             }
                         }) {
-                            Icon(
-                                imageVector = MiuixIcons.Basic.ArrowRight,
+                            FrostfallIcon(
+                                imageVector = FrostfallIcons.ArrowRight,
                                 contentDescription = "返回",
                                 tint = MiuixTheme.colorScheme.onSurface,
                                 modifier = Modifier.rotate(180f),
@@ -2470,8 +2478,8 @@ private fun ExtensionMenu(
                     summary = "KernelSU 大卡的宽高、边距 · 对勾粗细 · 文字显示",
                     onClick = { onSectionChange(1) },
                     endActions = {
-                        Icon(
-                            imageVector = MiuixIcons.Basic.ArrowRight,
+                        FrostfallIcon(
+                            imageVector = FrostfallIcons.ArrowRight,
                             contentDescription = null,
                             tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                         )
@@ -2490,8 +2498,8 @@ private fun ExtensionMenu(
                     summary = "尺寸与边距 · 动画曲线 · 子胶囊",
                     onClick = { onSectionChange(2) },
                     endActions = {
-                        Icon(
-                            imageVector = MiuixIcons.Basic.ArrowRight,
+                        FrostfallIcon(
+                            imageVector = FrostfallIcons.ArrowRight,
                             contentDescription = null,
                             tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                         )
@@ -3231,8 +3239,8 @@ private fun RebootMenu() {
             onClick = { show = true },
             holdDownState = show,
         ) {
-            Icon(
-                imageVector = MiuixIcons.Close2,
+            FrostfallIcon(
+                imageVector = FrostfallIcons.Close2,
                 contentDescription = "重启",
                 tint = MiuixTheme.colorScheme.onBackground,
             )
@@ -3866,8 +3874,8 @@ private fun SettingsPage(
                     },
                     onClick = onOpenTheme,
                     endActions = {
-                        Icon(
-                            imageVector = MiuixIcons.Basic.ArrowRight,
+                        FrostfallIcon(
+                            imageVector = FrostfallIcons.ArrowRight,
                             contentDescription = null,
                             tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                         )
@@ -4059,8 +4067,8 @@ private fun SettingsPage(
                         summary = "底栏尺寸与曲线 · 子胶囊 · 主页卡片",
                         onClick = onOpenExtension,
                         endActions = {
-                            Icon(
-                                imageVector = MiuixIcons.Basic.ArrowRight,
+                            FrostfallIcon(
+                                imageVector = FrostfallIcons.ArrowRight,
                                 contentDescription = null,
                                 tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                             )
@@ -4969,7 +4977,7 @@ private fun OrangeNotice(show: Boolean, onDismiss: () -> Unit) {
         show = show,
         onDismissRequest = onDismiss,
         title = "当前功能暂不可用",
-        summary = "当前功能仅支持 HyperOS 与 ColorOS，\n请切换系统后再次尝试。",
+        summary = "当前功能仅支持 HyperOS、ColorOS 与橘子 OS，\n请切换系统后再次尝试。",
     ) {
         TextButton(
             text = "知道了",

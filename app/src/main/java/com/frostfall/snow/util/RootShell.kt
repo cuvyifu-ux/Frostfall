@@ -27,11 +27,14 @@ object RootShell {
 
     /**
      * 真正杀死桌面进程，而不是只发一个 HOME Intent 把自己送回桌面。
-     * HyperOS / MIUI 的桌面通常叫 com.miui.home；同时兜底 AOSP 启动器。
-     * 杀死后系统会在需要时自行重新拉起，Hook 也会随之重新注入。
+     * HyperOS / MIUI 的桌面通常叫 com.miui.home；
+     * 橘子 OS / OriginOS 的桌面通常叫 com.bbk.launcher2；
+     * 新版 vivo 也可能使用 com.android.launcher3。
+     * 同时兜底 AOSP 启动器。
      */
     fun restartLauncher(): Boolean = exec(
         "kill -9 \$(pidof com.miui.home) 2>/dev/null; " +
+        "kill -9 \$(pidof com.bbk.launcher2) 2>/dev/null; " +
         "kill -9 \$(pidof com.android.launcher3) 2>/dev/null; " +
         "kill -9 \$(pidof com.android.launcher) 2>/dev/null",
     )

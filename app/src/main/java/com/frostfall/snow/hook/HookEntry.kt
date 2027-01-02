@@ -11,6 +11,7 @@ class HookEntry : IXposedHookLoadPackage {
             when (lpparam.packageName) {
                 "com.android.systemui" -> SystemUiHook.install(lpparam)
                 "com.miui.home",
+                "com.bbk.launcher2",
                 "com.android.launcher3",
                 "com.android.launcher",
                 -> LauncherHook.install(lpparam)
