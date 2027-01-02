@@ -543,6 +543,14 @@ data class ChangelogEntry(
 object Changelog {
     val entries = listOf(
         ChangelogEntry(
+            "2.8.1",
+            "2027-01-02",
+            listOf(
+                "问题反馈改为应用内填写提交，不再跳转邮件应用，也不显示反馈身份编号",
+                "反馈可选择附带版本、系统、机型与模块状态等诊断信息",
+            ),
+        ),
+        ChangelogEntry(
             "2.8.0",
             "2027-01-02",
             listOf(

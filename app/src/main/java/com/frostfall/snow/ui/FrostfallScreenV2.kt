@@ -492,7 +492,7 @@ private val USER_AGREEMENT = """
 3. 不得将本应用用于违法、侵权、干扰他人设备或破坏系统稳定的行为。
 
 三、权限与数据
-本应用不收集、不上传、不出售你的个人信息。设备型号、系统版本、LSPosed 与 root 状态仅在本机读取，用于界面适配和功能判断；设置项与雪花素材仅保存在本机。
+本应用不主动收集、不上传、不出售你的个人信息。设备型号、系统版本、LSPosed 与 root 状态仅在本机读取，用于界面适配和功能判断；设置项与雪花素材仅保存在本机。你主动提交问题反馈时，反馈内容、可选联系方式以及诊断信息才会通过反馈通道发送。
 
 四、知识产权
 应用界面、图标与代码归开发者所有。你自行添加的图片素材权利归你，你应确保有权使用，并自行承担由此产生的责任。
@@ -512,8 +512,8 @@ private val USER_AGREEMENT = """
 1. 本应用不建立用户账户，不收集姓名、手机号、位置、通讯录、照片等个人信息。
 2. 为实现飘雪与界面适配，应用仅在本机读取屏幕尺寸、系统版本、机型、LSPosed 与 root 状态。
 3. 你选择的本地图片只在本机读取并用于生成雪花，不会上传到服务器。
-4. 应用不集成广告、统计或第三方 SDK，不会向第三方共享或出售数据。
-5. 卸载应用后，本地设置与缓存随应用数据一并删除。
+4. 应用不集成广告、统计 SDK；除你主动提交的问题反馈外，不向第三方共享或出售数据。反馈内容、可选联系方式和诊断信息仅用于处理你提交的问题。
+5. 卸载应用后，本地设置与缓存随应用数据一并删除；已经提交的反馈邮件按反馈服务的留存规则处理。
     """.trimIndent()
 
 @Composable
@@ -4129,6 +4129,7 @@ private fun AboutPage(
     var versionTaps by remember { mutableIntStateOf(0) }
     var lastTapAt by remember { mutableLongStateOf(0L) }
     var showAgreement by remember { mutableStateOf(false) }
+    var showFeedback by remember { mutableStateOf(false) }
     val context = LocalContext.current
     /*
      * 进关于页就在后台打一次 GitHub 的 releases/latest：
@@ -4228,8 +4229,8 @@ private fun AboutPage(
             ) {
                 BasicComponent(
                     title = "问题反馈",
-                    summary = "虚拟邮箱 ${FeedbackMailer.mailbox(context)} · 自动附带设备与模块信息",
-                    onClick = { FeedbackMailer.send(context) },
+                    summary = "在应用内填写并提交，可附带设备与模块信息",
+                    onClick = { showFeedback = true },
                     endActions = {
                         Text("›", fontSize = 18.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
                     },
@@ -4293,7 +4294,7 @@ private fun AboutPage(
             ) {
                 BasicComponent(
                     title = "用户协议与隐私政策",
-                    summary = "本地运行、不收集上传数据",
+                    summary = "设置与素材保存在本机；反馈仅在主动提交时发送",
                     onClick = { showAgreement = true },
                     endActions = {
                         Text("›", fontSize = 18.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
@@ -4312,6 +4313,193 @@ private fun AboutPage(
 
     if (showAgreement) {
         AgreementDialog(onDismiss = { showAgreement = false })
+    }
+    if (showFeedback) {
+        FeedbackDialog(onDismiss = { showFeedback = false })
+    }
+}
+
+@Composable
+private fun FeedbackDialog(onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var message by remember { mutableStateOf("") }
+    var contact by remember { mutableStateOf("") }
+    var includeDiagnostics by remember { mutableStateOf(true) }
+    var submitting by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var succeeded by remember { mutableStateOf(false) }
+
+    MiuixDialog(
+        show = true,
+        onDismissRequest = { if (!submitting) onDismiss() },
+        title = "问题反馈",
+        summary = if (succeeded) null else "提交后会直接发送，无需跳转邮件应用。",
+        modifier = Modifier.fillMaxWidth(),
+        outsideMargin = DpSize(10.dp, 10.dp),
+        insideMargin = DpSize(20.dp, 20.dp),
+        maxWidth = 460.dp,
+        cornerRadius = 28.dp,
+    ) {
+        if (succeeded) {
+            Column(Modifier.fillMaxWidth()) {
+                Text(
+                    "反馈已提交，感谢你的帮助。",
+                    fontSize = 14.sp,
+                    lineHeight = 21.sp,
+                )
+                Spacer(Modifier.height(16.dp))
+                Button(
+                    onClick = onDismiss,
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text("完成") }
+            }
+        } else {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 430.dp)
+                    .verticalScroll(rememberScrollState()),
+            ) {
+                Text("问题描述", fontSize = 13.sp)
+                Spacer(Modifier.height(8.dp))
+                BasicTextField(
+                    value = message,
+                    onValueChange = {
+                        message = it.take(3000)
+                        error = null
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 150.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(MiuixTheme.colorScheme.primary.copy(alpha = 0.09f))
+                        .padding(14.dp),
+                    textStyle = TextStyle(
+                        fontSize = 14.sp,
+                        lineHeight = 21.sp,
+                        color = MiuixTheme.colorScheme.onSurface,
+                    ),
+                    cursorBrush = SolidColor(MiuixTheme.colorScheme.primary),
+                    decorationBox = { inner ->
+                        Box {
+                            if (message.isEmpty()) {
+                                Text(
+                                    "请描述出现的问题、操作步骤和期望结果。",
+                                    fontSize = 14.sp,
+                                    lineHeight = 21.sp,
+                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                )
+                            }
+                            inner()
+                        }
+                    },
+                )
+
+                Spacer(Modifier.height(14.dp))
+                Text("联系方式（可选）", fontSize = 13.sp)
+                Spacer(Modifier.height(8.dp))
+                BasicTextField(
+                    value = contact,
+                    onValueChange = {
+                        contact = it.take(120)
+                        error = null
+                    },
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(MiuixTheme.colorScheme.primary.copy(alpha = 0.09f))
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    textStyle = TextStyle(
+                        fontSize = 14.sp,
+                        color = MiuixTheme.colorScheme.onSurface,
+                    ),
+                    cursorBrush = SolidColor(MiuixTheme.colorScheme.primary),
+                    decorationBox = { inner ->
+                        Box {
+                            if (contact.isEmpty()) {
+                                Text(
+                                    "留下邮箱或其他联系方式，便于补充信息",
+                                    fontSize = 13.sp,
+                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                )
+                            }
+                            inner()
+                        }
+                    },
+                )
+
+                Spacer(Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text("附带诊断信息", fontSize = 14.sp)
+                        Text(
+                            "版本、系统、机型、Android 版本与模块开关",
+                            fontSize = 11.sp,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        )
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    Switch(
+                        checked = includeDiagnostics,
+                        onCheckedChange = { includeDiagnostics = it },
+                    )
+                }
+
+                error?.let {
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        it,
+                        fontSize = 12.sp,
+                        lineHeight = 18.sp,
+                        color = Color(0xFFE5484D),
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(14.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                TextButton(
+                    text = "取消",
+                    onClick = onDismiss,
+                    modifier = Modifier.weight(1f),
+                    enabled = !submitting,
+                )
+                Button(
+                    onClick = {
+                        if (message.trim().length < 5) {
+                            error = "请至少填写 5 个字的问题描述。"
+                        } else {
+                            submitting = true
+                            error = null
+                            scope.launch {
+                                val result = FeedbackService.submit(
+                                    context = context,
+                                    userMessage = message,
+                                    contact = contact,
+                                    includeDiagnostics = includeDiagnostics,
+                                )
+                                submitting = false
+                                when (result) {
+                                    FeedbackService.Result.Success -> succeeded = true
+                                    is FeedbackService.Result.Failure -> error = result.message
+                                }
+                            }
+                        }
+                    },
+                    enabled = !submitting,
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text(if (submitting) "提交中…" else "提交反馈")
+                }
+            }
+        }
     }
 }
 
