@@ -1,9 +1,9 @@
 {
-  "versionCode": 142,
-  "versionName": "2.8.1",
-  "apkUrl": "https://github.com/cuvyifu-ux/Frostfall/releases/download/v2.8.1/Frostfall-2.8.1-debug.apk",
-  "sha256": "dd2add95ef6fa3cfc4a02511a150dd2f300caa5055b489617cb56bee9ff1e497",
+  "versionCode": 143,
+  "versionName": "2.8.2",
+  "apkUrl": "https://github.com/cuvyifu-ux/Frostfall/releases/download/v2.8.2/Frostfall-2.8.2-debug.apk",
+  "sha256": "31d44c108422542386481966fe2dc3267c2d7a4d2bdf4189eb697d746dbcb0ca",
   "size": 14997108,
-  "notes": "问题反馈改为应用内提交，不再跳转邮件应用；反馈可附带诊断信息。",
+  "notes": "问题反馈改为应用内提交；匿名身份仅用于后台回复地址，不在界面显示。",
   "publishedAt": "2027-01-02"
 }

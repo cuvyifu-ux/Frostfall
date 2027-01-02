@@ -543,6 +543,11 @@ data class ChangelogEntry(
 object Changelog {
     val entries = listOf(
         ChangelogEntry(
+            "2.8.2",
+            "2027-01-02",
+            listOf("未填写联系方式时，反馈会使用隐藏的匿名身份作为回复地址。"),
+        ),
+        ChangelogEntry(
             "2.8.1",
             "2027-01-02",
             listOf(

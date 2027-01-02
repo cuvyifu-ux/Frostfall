@@ -64,8 +64,11 @@ object FeedbackService {
             .put("feedback_id", anonymousId(context))
 
         val trimmedContact = contact.trim()
+        // 未填写联系方式时使用固定的匿名反馈身份作为回复地址；
+        // 该地址只存在于提交数据中，不会显示在应用界面。
+        val replyTo = trimmedContact.ifBlank { "${anonymousId(context)}@anon.frostfall" }
+        payload.put("_replyto", replyTo)
         if (trimmedContact.isNotEmpty()) {
-            payload.put("_replyto", trimmedContact)
             payload.put("contact", trimmedContact)
         }
 
