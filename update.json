@@ -1,9 +1,9 @@
 {
-  "versionCode": 144,
-  "versionName": "2.9.0",
-  "apkUrl": "https://github.com/cuvyifu-ux/Frostfall/releases/download/v2.9.0/Frostfall-2.9.0-debug.apk",
-  "sha256": "5739d0485371f1a8199cbc247046ed3b600e1e8037ce05de22351bbe5ade811f",
+  "versionCode": 145,
+  "versionName": "2.9.1",
+  "apkUrl": "https://github.com/cuvyifu-ux/Frostfall/releases/download/v2.9.1/Frostfall-2.9.1-debug.apk",
+  "sha256": "2bcc89eb908d57919bc1b953cbe031b64140f8b8b65d1ae9d1394741b9db571e",
   "size": 15029876,
-  "notes": "问题反馈支持最多4张截图附件，增加备用提交入口。",
+  "notes": "问题反馈改走自建反馈接口（Cloudflare Worker），接口地址由 feedback.json 下发。",
   "publishedAt": "2027-01-02"
 }

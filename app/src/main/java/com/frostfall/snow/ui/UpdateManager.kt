@@ -543,6 +543,14 @@ data class ChangelogEntry(
 object Changelog {
     val entries = listOf(
         ChangelogEntry(
+            "2.9.1",
+            "2027-01-02",
+            listOf(
+                "问题反馈改走项目自建接口（Cloudflare Worker），不再依赖第三方表单服务",
+                "反馈内容与截图保存在自建接口里，接口地址由 feedback.json 下发，换地址无需重新打包",
+            ),
+        ),
+        ChangelogEntry(
             "2.9.0",
             "2027-01-02",
             listOf(
