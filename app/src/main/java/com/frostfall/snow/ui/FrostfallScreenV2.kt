@@ -7,6 +7,7 @@ import android.os.Build
 import android.os.SystemClock
 import android.os.VibrationEffect
 import android.os.Vibrator
+import android.net.Uri
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.PredictiveBackHandler
@@ -122,6 +123,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -492,7 +494,7 @@ private val USER_AGREEMENT = """
 3. 不得将本应用用于违法、侵权、干扰他人设备或破坏系统稳定的行为。
 
 三、权限与数据
-本应用不主动收集、不上传、不出售你的个人信息。设备型号、系统版本、LSPosed 与 root 状态仅在本机读取，用于界面适配和功能判断；设置项与雪花素材仅保存在本机。你主动提交问题反馈时，反馈内容、可选联系方式以及诊断信息才会通过反馈通道发送。
+本应用不主动收集、不上传、不出售你的个人信息。设备型号、系统版本、LSPosed 与 root 状态仅在本机读取，用于界面适配和功能判断；设置项与雪花素材仅保存在本机。你主动提交问题反馈时，反馈内容、可选联系方式、截图附件以及诊断信息才会通过反馈通道发送。
 
 四、知识产权
 应用界面、图标与代码归开发者所有。你自行添加的图片素材权利归你，你应确保有权使用，并自行承担由此产生的责任。
@@ -512,7 +514,7 @@ private val USER_AGREEMENT = """
 1. 本应用不建立用户账户，不收集姓名、手机号、位置、通讯录、照片等个人信息。
 2. 为实现飘雪与界面适配，应用仅在本机读取屏幕尺寸、系统版本、机型、LSPosed 与 root 状态。
 3. 你选择的本地图片只在本机读取并用于生成雪花，不会上传到服务器。
-4. 应用不集成广告、统计 SDK；除你主动提交的问题反馈外，不向第三方共享或出售数据。反馈内容、可选联系方式和诊断信息仅用于处理你提交的问题。
+4. 应用不集成广告、统计 SDK；除你主动提交的问题反馈外，不向第三方共享或出售数据。反馈内容、可选联系方式、截图附件和诊断信息仅用于处理你提交的问题。
 5. 卸载应用后，本地设置与缓存随应用数据一并删除；已经提交的反馈邮件按反馈服务的留存规则处理。
     """.trimIndent()
 
@@ -4320,6 +4322,99 @@ private fun AboutPage(
 }
 
 @Composable
+private fun FeedbackAttachmentPicker(
+    attachments: List<Uri>,
+    onAdd: () -> Unit,
+    onRemove: (Int) -> Unit,
+) {
+    Column(Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("截图附件（可选）", fontSize = 13.sp, modifier = Modifier.weight(1f))
+            Text(
+                "最多 4 张",
+                fontSize = 11.sp,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            )
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            attachments.forEachIndexed { index, uri ->
+                FeedbackAttachmentThumb(uri = uri, onRemove = { onRemove(index) })
+            }
+            if (attachments.size < 4) {
+                Box(
+                    modifier = Modifier
+                        .size(64.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(MiuixTheme.colorScheme.primary.copy(alpha = 0.09f))
+                        .border(
+                            1.dp,
+                            MiuixTheme.colorScheme.primary.copy(alpha = 0.28f),
+                            RoundedCornerShape(12.dp),
+                        )
+                        .clickable(onClick = onAdd),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        "+",
+                        fontSize = 24.sp,
+                        color = MiuixTheme.colorScheme.primary,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FeedbackAttachmentThumb(uri: Uri, onRemove: () -> Unit) {
+    val context = LocalContext.current
+    val bitmap by produceState<ImageBitmap?>(null, uri) {
+        value = withContext(Dispatchers.IO) {
+            runCatching {
+                context.contentResolver.openInputStream(uri)?.use { input ->
+                    BitmapFactory.decodeStream(input)?.asImageBitmap()
+                }
+            }.getOrNull()
+        }
+    }
+    Box(
+        modifier = Modifier
+            .size(64.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(MiuixTheme.colorScheme.primary.copy(alpha = 0.09f)),
+    ) {
+        bitmap?.let {
+            Image(
+                painter = remember(it) { BitmapPainter(it) },
+                contentDescription = "反馈截图",
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop,
+            )
+        }
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .size(20.dp)
+                .clip(CircleShape)
+                .background(Color.Black.copy(alpha = 0.58f))
+                .clickable(onClick = onRemove),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text("×", fontSize = 12.sp, color = Color.White)
+        }
+    }
+}
+
+@Composable
 private fun FeedbackDialog(onDismiss: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -4329,12 +4424,19 @@ private fun FeedbackDialog(onDismiss: () -> Unit) {
     var submitting by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var succeeded by remember { mutableStateOf(false) }
+    var attachments by remember { mutableStateOf<List<Uri>>(emptyList()) }
+    val imagePicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.PickMultipleVisualMedia(4),
+    ) { uris ->
+        if (uris.isNotEmpty()) {
+            attachments = (attachments + uris).distinct().take(4)
+        }
+    }
 
     MiuixDialog(
         show = true,
         onDismissRequest = { if (!submitting) onDismiss() },
         title = "问题反馈",
-        summary = if (succeeded) null else "提交后会直接发送，无需跳转邮件应用。",
         modifier = Modifier.fillMaxWidth(),
         outsideMargin = DpSize(10.dp, 10.dp),
         insideMargin = DpSize(20.dp, 20.dp),
@@ -4393,6 +4495,21 @@ private fun FeedbackDialog(onDismiss: () -> Unit) {
                             }
                             inner()
                         }
+                    },
+                )
+
+                Spacer(Modifier.height(14.dp))
+                FeedbackAttachmentPicker(
+                    attachments = attachments,
+                    onAdd = {
+                        runCatching {
+                            imagePicker.launch(
+                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                            )
+                        }
+                    },
+                    onRemove = { index ->
+                        attachments = attachments.toMutableList().also { it.removeAt(index) }
                     },
                 )
 

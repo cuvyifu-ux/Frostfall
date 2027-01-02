@@ -543,6 +543,14 @@ data class ChangelogEntry(
 object Changelog {
     val entries = listOf(
         ChangelogEntry(
+            "2.9.0",
+            "2027-01-02",
+            listOf(
+                "问题反馈支持添加最多 4 张截图，图片会自动压缩并作为附件提交",
+                "反馈提交增加备用入口；移除反馈弹窗中的跳转提示",
+            ),
+        ),
+        ChangelogEntry(
             "2.8.2",
             "2027-01-02",
             listOf("未填写联系方式时，反馈会使用隐藏的匿名身份作为回复地址。"),
